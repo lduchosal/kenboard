@@ -2,18 +2,13 @@
 
 <!-- Généré par scripts/dep_scorecard.py depuis doc/dep-scorecard.csv — ne pas éditer (ken #1242). -->
 
-Snapshot **2026-11-26T15:56Z** — 36 paquets de `kenboard[prod,oidc]`, score médian **6.6**, 4 sous 5, 4 sans scorecard, 24 avec attestation PyPI.
+Snapshot **2026-11-30T21:51Z** — 36 paquets de `kenboard[prod,oidc]`, score médian **6.6**, 4 sous 5, 4 sans scorecard, 24 avec attestation PyPI.
 
 ## Divergences
 
-Snapshot 2026-11-26T15:56Z vs 2026-11-26T14:37Z :
+Snapshot 2026-11-30T21:51Z vs 2026-11-26T15:56Z :
 
-- deprecated left the runtime closure
-- flask-limiter left the runtime closure
-- limits left the runtime closure
-- ordered-set left the runtime closure
-- packaging left the runtime closure
-- wrapt left the runtime closure
+- aucune (versions mises à jour seulement)
 
 ## État
 
@@ -24,9 +19,9 @@ Snapshot 2026-11-26T15:56Z vs 2026-11-26T14:37Z :
 | joserfc | 1.8.0 | — |  |  |  |  | yes |  | github.com/authlib/joserfc |
 | typing-inspection | 0.4.5 | — |  |  |  |  | yes |  | github.com/pydantic/typing-inspection |
 | flask-login | 0.6.3 | 3.2 | 0 | 1 | 10 | -1 | no | 2026-11-16 | github.com/maxcountryman/flask-login |
-| zxcvbn | 4.5.0 | 3.5 | 0 | 7 | 10 | -1 | no | 2026-11-23 | github.com/dwolfhub/zxcvbn-python |
+| zxcvbn | 4.5.0 | 3.5 | 0 | 7 | 10 | -1 | no | 2026-11-30 | github.com/dwolfhub/zxcvbn-python |
 | aiosql | 16.2 | 4.2 | 10 | 0 | 10 | -1 | no | 2026-11-23 | github.com/nackjicholson/aiosql |
-| flask-cors | 6.0.5 | 4.4 | 0 | 4 | 10 | -1 | yes | 2026-11-23 | github.com/corydolphin/flask-cors |
+| flask-cors | 6.0.5 | 4.4 | 0 | 4 | 10 | -1 | yes | 2026-11-30 | github.com/corydolphin/flask-cors |
 | cffi | 2.1.1 | 5.0 | 10 | 8 | 10 | -1 | no | 2026-11-23 | github.com/python-cffi/cffi |
 | pyyaml | 6.0.4 | 5.1 | 2 | 2 | 10 | -1 | no | 2026-11-16 | github.com/yaml/pyyaml |
 | annotated-types | 0.8.0 | 5.2 | 9 | 9 | 10 | -1 | no | 2026-11-23 | github.com/annotated-types/annotated-types |
@@ -51,8 +46,8 @@ Snapshot 2026-11-26T15:56Z vs 2026-11-26T14:37Z :
 | argon2-cffi-bindings | 26.2.0 | 8.1 | 10 | 2 | 10 | -1 | yes | 2026-10-26 | github.com/hynek/argon2-cffi-bindings |
 | structlog | 26.1.0 | 8.1 | 10 | 2 | 10 | -1 | yes | 2026-11-23 | github.com/hynek/structlog |
 | cryptography | 50.0.2 | 8.5 | 10 | 10 | 10 | -1 | yes | 2026-11-23 | github.com/pyca/cryptography |
-| idna | 3.20 | 8.6 | 10 | 3 | 10 | 8 | yes | 2026-11-26 | github.com/kjd/idna |
-| urllib3 | 2.8.0 | 8.6 | 10 | 8 | 10 | 0 | yes | 2026-11-25 | github.com/urllib3/urllib3 |
+| urllib3 | 2.8.0 | 8.6 | 10 | 8 | 10 | 0 | yes | 2026-11-29 | github.com/urllib3/urllib3 |
+| idna | 3.20 | 8.7 | 10 | 4 | 10 | 8 | yes | 2026-11-29 | github.com/kjd/idna |
 | typing-extensions | 4.16.0 | 8.7 | 10 | 10 | 10 | -1 | yes | 2026-11-23 | github.com/python/typing_extensions |
 | charset-normalizer | 3.5.3 | 9.0 | 10 | 3 | 10 | 10 | yes | 2026-11-24 | github.com/jawah/charset_normalizer |
 
