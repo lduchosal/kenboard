@@ -127,6 +127,7 @@ Install: download `kenboard-vscode-<version>.vsix` from the
 - Full CLI: [`doc/ken-cli.md`](doc/ken-cli.md)
 - Agent guide: `ken help`
 - REST API: [`doc/api.md`](doc/api.md), [`doc/openapi.yaml`](doc/openapi.yaml)
+- LLM token usage per task (harness contract): [`doc/llm-usage.md`](doc/llm-usage.md)
 
 ## Enterprise
 

@@ -342,6 +342,54 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /api/v1/tasks/{task_id}/usage:
+    parameters:
+      - in: path
+        name: task_id
+        required: true
+        schema: { type: integer }
+    get:
+      tags: [tasks]
+      summary: LLM token usage recorded for a task (ken #1261)
+      description: |
+        Stored rows plus totals and per-model totals. Raw tokens only — prices
+        are applied by the reader. Read scope on the task's project required.
+      responses:
+        "200":
+          description: Usage of the task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskUsageReport"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [tasks]
+      summary: Upsert the cumulative token usage of one or more sessions
+      description: |
+        Each entry replaces the row of its (harness, session_id, model) for this
+        task; rows not mentioned are kept. Re-pushing the same session is
+        idempotent. Write scope on the task's project required. Contract:
+        `doc/llm-usage.md`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UsagePush"
+      responses:
+        "200":
+          description: Usage of the task after the upsert
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskUsageReport"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
   /api/v1/users:
     get:
       tags: [users]
@@ -826,6 +874,86 @@ components:
         due_date: { type: string, nullable: true }
         position: { type: integer }
 
+    UsageEntry:
+      type: object
+      additionalProperties: false
+      required: [harness, session_id, model]
+      description: |
+        Cumulative counters of one (harness, session, model). Disjoint buckets:
+        `input_tokens` excludes cached input, `reasoning_tokens` is a subset of
+        `output_tokens`.
+      properties:
+        harness: { type: string, minLength: 1, maxLength: 64, example: claude-code }
+        harness_version: { type: string, maxLength: 64, default: "" }
+        session_id: { type: string, minLength: 1, maxLength: 128 }
+        provider: { type: string, maxLength: 32, default: "", example: anthropic }
+        model: { type: string, minLength: 1, maxLength: 128, example: claude-opus-5-5 }
+        calls: { type: integer, minimum: 0, default: 0 }
+        input_tokens: { type: integer, minimum: 0, default: 0 }
+        output_tokens: { type: integer, minimum: 0, default: 0 }
+        reasoning_tokens: { type: integer, minimum: 0, default: 0 }
+        cache_read_tokens: { type: integer, minimum: 0, default: 0 }
+        cache_write_tokens: { type: integer, minimum: 0, default: 0 }
+        started_at: { type: string, format: date-time, nullable: true }
+        ended_at: { type: string, format: date-time, nullable: true }
+        raw:
+          nullable: true
+          description: Provider's original usage, stored for audit (max 64 KiB as JSON), never returned.
+
+    UsagePush:
+      type: object
+      additionalProperties: false
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/UsageEntry" }
+
+    UsageCounters:
+      type: object
+      properties:
+        calls: { type: integer }
+        input_tokens: { type: integer }
+        output_tokens: { type: integer }
+        reasoning_tokens: { type: integer }
+        cache_read_tokens: { type: integer }
+        cache_write_tokens: { type: integer }
+
+    TaskUsageReport:
+      type: object
+      required: [task_id, entries, totals, by_model]
+      properties:
+        task_id: { type: integer }
+        entries:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/UsageCounters"
+              - type: object
+                properties:
+                  task_id: { type: integer }
+                  harness: { type: string }
+                  harness_version: { type: string }
+                  session_id: { type: string }
+                  provider: { type: string }
+                  model: { type: string }
+                  started_at: { type: string, format: date-time, nullable: true }
+                  ended_at: { type: string, format: date-time, nullable: true }
+                  reported_by: { type: string }
+                  updated_at: { type: string, format: date-time }
+        totals: { $ref: "#/components/schemas/UsageCounters" }
+        by_model:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/UsageCounters"
+              - type: object
+                properties:
+                  provider: { type: string }
+                  model: { type: string }
+
     User:
       type: object
       required: [id, name, color, is_admin, created_at, updated_at, scopes]
@@ -945,7 +1073,7 @@ components:
 
     ApiKeyUpdate:
       type: object
-      description: All fields optional. Pass `scopes: []` to revoke every scope.
+      description: "All fields optional. Pass `scopes: []` to revoke every scope."
       properties:
         label: { type: string, minLength: 1, maxLength: 100 }
         expires_at: { type: string, format: date-time, nullable: true }

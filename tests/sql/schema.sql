@@ -162,3 +162,27 @@ CREATE TABLE IF NOT EXISTS rate_limit_hits (
     PRIMARY KEY (bucket, client, window_start),
     INDEX idx_rate_limit_expires (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- task_usage — migration 0024 (#1261, LLM token usage per task).
+CREATE TABLE IF NOT EXISTS task_usage (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    task_id INT NOT NULL,
+    harness VARCHAR(64) NOT NULL,
+    harness_version VARCHAR(64) NOT NULL DEFAULT '',
+    session_id VARCHAR(128) NOT NULL,
+    provider VARCHAR(32) NOT NULL DEFAULT '',
+    model VARCHAR(128) NOT NULL,
+    calls INT UNSIGNED NOT NULL DEFAULT 0,
+    input_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    output_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    reasoning_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    cache_read_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    cache_write_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    started_at DATETIME NULL,
+    ended_at DATETIME NULL,
+    raw TEXT NULL,
+    reported_by VARCHAR(100) NOT NULL DEFAULT '',
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_task_usage (task_id, harness, session_id, model),
+    FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

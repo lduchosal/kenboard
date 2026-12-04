@@ -25,6 +25,7 @@ from dashboard.routes import (
     keys_bp,
     projects_bp,
     tasks_bp,
+    usage_bp,
     users_bp,
     wiki_bp,
 )
@@ -141,6 +142,7 @@ def _register_blueprints(app: Flask) -> None:
     app.register_blueprint(categories_bp)
     app.register_blueprint(projects_bp)
     app.register_blueprint(tasks_bp)
+    app.register_blueprint(usage_bp)
     app.register_blueprint(users_bp)
     app.register_blueprint(keys_bp)
     app.register_blueprint(wiki_bp)

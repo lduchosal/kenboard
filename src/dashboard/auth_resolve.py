@@ -11,6 +11,7 @@ from flask import request
 from dashboard import db
 
 _TASKS_PATH = "/api/v1/tasks"
+_USAGE_SUFFIX = "/usage"
 
 
 def _int_suffix(path: str) -> int | None:
@@ -42,6 +43,12 @@ def _project_from_tasks(method: str, path: str) -> str | None:
     if path == _TASKS_PATH and method == "POST":
         body = request.get_json(silent=True) or {}
         return body.get("project_id")
+    # GET/PUT /api/v1/tasks/<id>/usage → SELECT project_id from DB (#1261):
+    # a harness collector pushes token usage with the board's per-project key.
+    if path.startswith(f"{_TASKS_PATH}/") and path.endswith(_USAGE_SUFFIX):
+        if method not in ("GET", "PUT"):
+            return None
+        return _task_project_id(_int_suffix(path.removesuffix(_USAGE_SUFFIX)))
     # GET/PATCH/DELETE /api/v1/tasks/<id> → SELECT project_id from DB. GET
     # included since #1129: reading one task with a per-project key.
     if path.startswith(f"{_TASKS_PATH}/") and method in ("GET", "PATCH", "DELETE"):

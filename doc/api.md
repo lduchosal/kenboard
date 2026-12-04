@@ -106,6 +106,23 @@ accepte deux formats au POST/PATCH : ISO `YYYY-MM-DD` ou europeen
 `DD.MM` (annee courante deduite). Pydantic normalise vers `date` ;
 l'API renvoie toujours du ISO.
 
+### Usage LLM d'une task (#1261)
+
+```
+GET    /api/v1/tasks/:id/usage          Tokens consommes (read) — {task_id, entries, totals, by_model}
+PUT    /api/v1/tasks/:id/usage          Upsert (write) — {entries: [UsageEntry, ...]} (1..100)
+```
+
+Un collecteur de harnais (Claude Code, Agent SDK, Codex...) pousse les
+compteurs **cumules** d'une session. Chaque entree remplace la ligne de
+son triplet `(harness, session_id, model)` pour cette task ; les autres
+lignes sont conservees, donc re-pousser la meme session est idempotent.
+Tokens bruts uniquement, en buckets disjoints — le prix est applique par
+le lecteur (`by_model` donne les totaux par modele a cet effet). `raw`
+(usage d'origine du fournisseur) est stocke pour audit, jamais renvoye.
+Une cle API par projet suffit : le projet est resolu depuis la task.
+Contrat complet : [`llm-usage.md`](llm-usage.md).
+
 ## Users
 
 ```

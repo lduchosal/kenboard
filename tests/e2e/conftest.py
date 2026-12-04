@@ -108,6 +108,7 @@ def clean_db():
     cur.execute("SET FOREIGN_KEY_CHECKS = 0")
     cur.execute("DELETE FROM activities")
     cur.execute("DELETE FROM task_wiki_classifications")
+    cur.execute("DELETE FROM task_usage")
     cur.execute("DELETE FROM email_verification_tokens")
     cur.execute("DELETE FROM password_reset_tokens")
     cur.execute("DELETE FROM burndown_snapshots")

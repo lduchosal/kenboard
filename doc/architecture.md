@@ -112,6 +112,7 @@ src/dashboard/
     task.py
     user.py
     api_key.py
+    usage.py             # Contrat d'usage LLM par task (#1261)
   queries/               # Fichiers SQL (aiosql)
     categories.sql
     projects.sql
@@ -121,10 +122,12 @@ src/dashboard/
     burndown.sql
     password_reset_tokens.sql
     email_verification_tokens.sql
+    usage.sql            # task_usage (#1261)
   routes/                # Flask blueprints
     categories.py
     projects.py
     tasks.py
+    usage.py             # GET/PUT /api/v1/tasks/<id>/usage (#1261)
     users.py
     keys.py
     pages.py             # Routes HTML (login, /, /cat/<id>.html, /admin/*)
@@ -347,6 +350,30 @@ Snapshot quotidien pour le burndown chart (#206). Cf.
 | project_id | VARCHAR(36) FK | (ON DELETE CASCADE) |
 | todo, doing, review, done | INT | Compteurs par statut |
 | UNIQUE | (snapshot_date, project_id) | Idempotent (upsert) |
+
+### task_usage
+
+Tokens LLM consommes par task (#1261), pousses par les collecteurs de
+harnais via `PUT /api/v1/tasks/:id/usage`. Cf.
+[`llm-usage.md`](llm-usage.md).
+
+| Colonne | Type | Description |
+|---------|------|-------------|
+| id | INT PK AUTO_INCREMENT | |
+| task_id | INT FK | Task (ON DELETE CASCADE) |
+| harness, harness_version | VARCHAR(64) | Harnais emetteur (`claude-code`, ...) |
+| session_id | VARCHAR(128) | Session du harnais |
+| provider | VARCHAR(32) | `anthropic`, `openai`, ... |
+| model | VARCHAR(128) | Identifiant du modele |
+| calls | INT UNSIGNED | Nombre d'appels API |
+| input_tokens, output_tokens, reasoning_tokens, cache_read_tokens, cache_write_tokens | BIGINT UNSIGNED | Compteurs cumules, buckets disjoints (`reasoning` ⊂ `output`) |
+| started_at, ended_at | DATETIME | Fenetre de la session (UTC, nullable) |
+| raw | TEXT | Usage d'origine du fournisseur (audit, nullable) |
+| reported_by | VARCHAR(100) | Principal qui a pousse |
+| updated_at | DATETIME | Auto on update |
+| UNIQUE | (task_id, harness, session_id, model) | Upsert : un push remplace la ligne, idempotent |
+
+Aucun prix n'est stocke : les tarifs changent, les tokens non.
 
 ### password_reset_tokens / email_verification_tokens
 
