@@ -151,8 +151,9 @@ reason to move the card to `doing` **before** starting — work done
 outside the window is not counted. A push failure only prints a warning;
 `ken usage push --dry-run` shows what would be sent, `ken usage show <id>`
 what the board has. Other harnesses: `ken usage push --from json --task <id>`.
-`ken usage install-hook` (once per repo) adds a Claude Code `Stop` /
-`SessionEnd` hook that also pushes after every turn, silently.
+`ken usage install-hook` (once per repo) adds Claude Code hooks that also
+push after every turn and catch up on the project's past sessions once a
+day (`ken usage sweep`), silently.
 
 ## Filters and output
 

@@ -234,6 +234,8 @@ class TestInstallHook:
         (stop,) = settings["hooks"]["Stop"][0]["hooks"]
         (end,) = settings["hooks"]["SessionEnd"][0]["hooks"]
         assert stop == {"type": "command", "command": PROJECT_CMD, "async": True}
+        (start,) = settings["hooks"]["SessionStart"][0]["hooks"]
+        assert start == stop
         assert end["command"] == PROJECT_CMD
         assert end["timeout"] == 10
         assert "+" in r.output

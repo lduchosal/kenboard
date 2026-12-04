@@ -21,7 +21,13 @@ from typing import Any
 
 import click
 
-from dashboard.ken import usage_claude, usage_hook, usage_install, usage_push
+from dashboard.ken import (
+    usage_claude,
+    usage_hook,
+    usage_install,
+    usage_push,
+    usage_sweep,
+)
 from dashboard.ken.cli import cli
 from dashboard.ken.config import KenConfig
 from dashboard.ken.fmt import _format_columns
@@ -185,17 +191,21 @@ def show(ctx: click.Context, task_id: int, *, json_mode: bool) -> None:
 @usage.command()
 @click.pass_context
 def hook(ctx: click.Context) -> None:
-    """Claude Code Stop/SessionEnd hook: push the session's usage, silently.
+    """Claude Code hook: push the session's usage, silently.
 
-    Reads the hook's JSON on stdin (session, transcript), pushes every task whose
-    counters changed since the last push, logs to ``$XDG_CACHE_HOME/ken/usage-hook.log``
-    and always exits 0. Install it with ``ken usage install-hook``.
+    Reads the hook's JSON on stdin. Stop/SessionEnd: pushes every task of the session
+    whose counters changed since the last push. SessionStart: ``sweep`` of the project,
+    at most once a day. Logs to ``$XDG_CACHE_HOME/ken/usage-hook.log``, always exits 0.
+    Install it with ``ken usage install-hook``.
     """
     if not usage_push.enabled():
         return
     try:
         payload = usage_hook.read_hook_input(sys.stdin)
-        lines = usage_hook.run_hook(ctx.obj["cfg"], payload)
+        if payload.get("hook_event_name") == "SessionStart":
+            lines = usage_sweep.run_session_start(ctx.obj["cfg"])
+        else:
+            lines = usage_hook.run_hook(ctx.obj["cfg"], payload)
     except Exception as e:  # noqa: BLE001 — a hook must never fail the turn
         lines = [f"error {type(e).__name__}: {e}"]
     with contextlib.suppress(OSError):
@@ -229,3 +239,46 @@ def install_hook(
             sys.exit(1)
         return
     usage_install.install(cfg, scope, remove=remove, dry_run=dry_run)
+
+
+@usage.command()
+@click.option(
+    "--since",
+    "since_days",
+    type=click.IntRange(min=1),
+    default=usage_sweep.DEFAULT_SINCE_DAYS,
+    show_default=True,
+    help="Only sessions whose transcript changed in the last N days",
+)
+@click.option("--dry-run", is_flag=True, help="List what would be pushed, push nothing")
+@click.pass_context
+def sweep(ctx: click.Context, *, since_days: int, dry_run: bool) -> None:
+    """Catch up: push the usage of every recent Claude Code session of this project.
+
+    Skips what the board already accepted, retries what it refused. Claude Code purges
+    transcripts after 30 days: what is not pushed by then is lost. The SessionStart hook
+    runs it once a day.
+
+    Raises:
+        UsageError: when no ken.ini / .ken names the board.
+    """
+    cfg: KenConfig = ctx.obj["cfg"]
+    if cfg.base_url_is_default:
+        msg = "no ken.ini / .ken found: run it from a kenboard project"
+        raise click.UsageError(msg)
+    root = usage_install.project_root(cfg)
+    if dry_run:
+        rows = usage_sweep.plan(cfg, root, since_days)
+        for session, task_id, tokens, state in rows:
+            click.echo(f"{session}  #{task_id:<6} {tokens:>12} tokens  {state}")
+        click.echo(f"{len(rows)} payload(s) under {root}")
+        return
+    report = usage_sweep.sweep(cfg, root, since_days=since_days, event="sweep")
+    for line in report.lines:
+        click.echo(line)
+    click.echo(
+        f"Swept {report.sessions} session(s) of {root}: {len(report.lines)} push(es), "
+        f"{report.failures} failure(s)."
+    )
+    if report.failures:
+        sys.exit(1)

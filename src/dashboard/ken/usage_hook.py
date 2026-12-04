@@ -15,7 +15,8 @@ It runs on every turn, so it is built to be invisible:
   unreachable-board failure spools the rest without waiting again;
 - **inert outside a kenboard project**: no ``ken.ini`` / ``.ken`` → nothing happens.
 
-Installed by ``ken usage install-hook`` (``usage_install``).
+On ``SessionStart`` the same command runs ``ken usage sweep`` instead (at most once a
+day, ``usage_sweep``). Installed by ``ken usage install-hook`` (``usage_install``).
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ import hashlib
 import json
 import os
 import time
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO, Any
@@ -78,12 +80,28 @@ def _fingerprint(entries: list[dict[str, Any]]) -> str:
     return hashlib.sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest()
 
 
-def _remember(path: Path, fingerprint: str) -> None:
-    """Record the fingerprint of a payload the board answered for good."""
+def _remember(path: Path, fingerprint: str, outcome: str) -> None:
+    """Record the fingerprint (and outcome) of a payload the board answered."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(fingerprint, encoding="utf-8")
+    tmp.write_text(f"{fingerprint} {outcome}", encoding="utf-8")
     tmp.replace(path)  # atomic: async hooks of two turns may overlap
+
+
+def payload_state(
+    base_url: str, task_id: int, session_id: str, entries: list[dict[str, Any]]
+) -> str:
+    """``new`` / ``changed`` / the board's last answer (``ok``, ``rejected``)."""
+    try:
+        recorded = _state_path(base_url, task_id, session_id).read_text(
+            encoding="utf-8"
+        )
+    except OSError:
+        return "new"
+    fingerprint, _, outcome = recorded.partition(" ")
+    if fingerprint != _fingerprint(entries):
+        return "changed"
+    return outcome if outcome == "ok" else "rejected"
 
 
 def _prune_state() -> None:
@@ -95,27 +113,63 @@ def _prune_state() -> None:
                 path.unlink()
 
 
-def _changed_tasks(
-    cfg: KenConfig, usage: usage_claude.SessionUsage
-) -> list[tuple[int, list[dict[str, Any]], Path, str]]:
-    """``(task, entries, state file, fingerprint)`` of the tasks to push."""
-    changed = []
+@dataclass
+class PushReport:
+    """What a batch of hook pushes did."""
+
+    lines: list[str] = field(default_factory=list)
+    reachable: bool = True
+    failures: int = 0
+
+
+def push_session(
+    cfg: KenConfig,
+    usage: usage_claude.SessionUsage,
+    *,
+    event: str,
+    retry_rejected: bool = False,
+) -> PushReport:
+    """Push the tasks of one session whose payload changed.
+
+    A payload already answered is skipped: ``ok`` always, a refusal unless
+    ``retry_rejected`` (the board may have been upgraded or the key fixed since). Once
+    the board looks unreachable, the remaining payloads are spooled without another
+    network wait.
+    """
+    report = PushReport()
+    skipped = {"ok"} if retry_rejected else {"ok", "rejected"}
     for task_id in usage.task_ids():
         entries = usage.entries(task_id)
-        state = _state_path(cfg.base_url, task_id, usage.session_id)
-        fingerprint = _fingerprint(entries)
-        if not state.is_file() or state.read_text(encoding="utf-8") != fingerprint:
-            changed.append((task_id, entries, state, fingerprint))
-    return changed
+        if payload_state(cfg.base_url, task_id, usage.session_id, entries) in skipped:
+            continue
+        if report.reachable:
+            outcome, detail = usage_push.send(
+                cfg, task_id, entries, HOOK_TIMEOUT_SECONDS
+            )
+            report.reachable = outcome != "spooled"
+        else:
+            usage_push.spool(cfg, task_id, entries)
+            outcome, detail = "spooled", "board unreachable"
+        if outcome != "spooled":
+            _remember(
+                _state_path(cfg.base_url, task_id, usage.session_id),
+                _fingerprint(entries),
+                outcome,
+            )
+        report.failures += outcome != "ok"
+        report.lines.append(
+            f"{event} {usage.session_id} #{task_id} {outcome} "
+            f"{usage_push.total_tokens(entries)} tokens {detail}".rstrip()
+        )
+    return report
 
 
 def run_hook(cfg: KenConfig, payload: dict[str, Any]) -> list[str]:
-    """Push the session's changed task usage; return the log lines.
+    """Push the current session's changed task usage; return the log lines.
 
-    A payload the board answered for good (``ok`` or ``rejected``) is remembered and not
-    re-sent until its counters change — an explicit ``ken usage push`` always sends.
-    Once the board looks unreachable, the remaining payloads are spooled without another
-    network wait.
+    A payload the board answered for good (``ok`` or ``rejected``) is not re-sent until
+    its counters change — ``ken usage push`` always sends, ``ken usage sweep`` retries
+    refusals.
     """
     if cfg.base_url_is_default:
         return []  # no ken.ini / .ken here: not a kenboard project
@@ -123,25 +177,9 @@ def run_hook(cfg: KenConfig, payload: dict[str, Any]) -> list[str]:
     if transcript is None:
         return []
     usage = usage_claude.session_usage(transcript)
-    changed = _changed_tasks(cfg, usage)
     usage_push.replay_spool(cfg, HOOK_TIMEOUT_SECONDS)
     event = str(payload.get("hook_event_name") or "manual")
-    lines, reachable = [], True
-    for task_id, entries, state, fingerprint in changed:
-        if reachable:
-            outcome, detail = usage_push.send(
-                cfg, task_id, entries, HOOK_TIMEOUT_SECONDS
-            )
-            reachable = outcome != "spooled"
-        else:
-            usage_push.spool(cfg, task_id, entries)
-            outcome, detail = "spooled", "board unreachable"
-        if outcome != "spooled":
-            _remember(state, fingerprint)
-        lines.append(
-            f"{event} {usage.session_id} #{task_id} {outcome} "
-            f"{usage_push.total_tokens(entries)} tokens {detail}".rstrip()
-        )
+    lines = push_session(cfg, usage, event=event).lines
     _prune_state()
     return lines
 

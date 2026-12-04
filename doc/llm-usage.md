@@ -109,8 +109,11 @@ renormaliser après coup si une conversion s'avère fausse.
   poussent l'usage de la task après chaque changement de statut ;
   `ken usage install-hook` (une fois par repo) ajoute un hook `Stop` /
   `SessionEnd` qui repousse le cumul de la session à chaque tour, pour
-  qu'une session interrompue en cours de task ne perde rien ;
-  `ken usage push` pousse toutes les tasks de la session à la demande.
+  qu'une session interrompue en cours de task ne perde rien, et un hook
+  `SessionStart` qui lance au plus une fois par jour `ken usage sweep`
+  (rattrapage de toutes les sessions du projet des 30 derniers jours,
+  refus retentés) ; `ken usage push` pousse les tasks d'une session à
+  la demande.
 - **Tout autre harnais** : produire le payload normalisé et le passer à
   `ken usage push --from json --task <id>` (stdin), ou appeler l'API
   directement.

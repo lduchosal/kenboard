@@ -1,7 +1,8 @@
 """``ken usage install-hook`` — declare the usage hook in Claude Code settings (#1261).
 
-Writes ``ken usage hook`` as a ``Stop`` hook (``async``: the user never waits for it)
-and a ``SessionEnd`` hook (synchronous, short timeout: the session is going away) into
+Writes ``ken usage hook`` as a ``SessionStart`` hook (daily sweep) and a ``Stop`` hook,
+both ``async`` (the user never waits for them), and a ``SessionEnd`` hook (synchronous,
+short timeout: the session is going away) into
 one of Claude Code's settings files:
 
 - ``project`` — ``<root>/.claude/settings.json``, versioned: every clone gets it. The
@@ -37,7 +38,7 @@ from dashboard.ken.config import KenConfig
 from dashboard.ken.usage_hook import log_path
 
 SCOPES = ("auto", "project", "local", "user")
-HOOK_EVENTS = ("Stop", "SessionEnd")
+HOOK_EVENTS = ("SessionStart", "Stop", "SessionEnd")
 _SESSION_END_TIMEOUT = 10
 _OURS = re.compile(r"""\bken["']?\s+usage\s+hook\b""")
 
@@ -136,12 +137,13 @@ def without_hook(settings: dict[str, Any]) -> dict[str, Any]:
 
 
 def with_hook(settings: dict[str, Any], command: str) -> dict[str, Any]:
-    """Copy of ``settings`` with the usage hook on ``Stop`` and ``SessionEnd``."""
+    """Copy of ``settings`` with the usage hook on its three events."""
     result = without_hook(settings)
     hooks = result.setdefault("hooks", {})
-    stop = {"type": "command", "command": command, "async": True}
+    background = {"type": "command", "command": command, "async": True}
     end = {"type": "command", "command": command, "timeout": _SESSION_END_TIMEOUT}
-    hooks.setdefault("Stop", []).append({"hooks": [stop]})
+    hooks.setdefault("SessionStart", []).append({"hooks": [background]})
+    hooks.setdefault("Stop", []).append({"hooks": [background.copy()]})
     hooks.setdefault("SessionEnd", []).append({"hooks": [end]})
     return result
 
