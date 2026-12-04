@@ -4,6 +4,10 @@ list/show/add/update/move/done + wiki subcommands.
 
 Section: `cli/ken`
 
+## En cours (1)
+
+- [CHOCO INSTALL ken](choco-install-ken-1256.md) — _review_
+
 ## Archivé (29)
 
 - [CLI / CLI ken pour Claude](cli-cli-ken-pour-claude-5.md)
