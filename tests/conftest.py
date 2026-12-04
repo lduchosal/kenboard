@@ -185,6 +185,20 @@ def patch_db_connection(setup_test_db):
     db_module.get_connection = _get_test_connection
 
 
+@pytest.fixture(autouse=True)
+def _isolate_usage_collector(monkeypatch, tmp_path):
+    """Keep ``ken`` usage auto-push away from the real session and spool (#1261).
+
+    The suite often runs inside Claude Code, which exports ``CLAUDE_CODE_SESSION_ID``:
+    without this, every ``ken move`` under test would parse the developer's live
+    transcript and PUT it through the mocked HTTP layer. The spool goes to a tmp dir.
+    """
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    monkeypatch.delenv("KEN_USAGE", raising=False)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+
+
 @pytest.fixture(scope="session")
 def app(setup_test_db):
     """Create Flask test app pointing to test database."""

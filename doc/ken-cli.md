@@ -24,6 +24,8 @@ ken update   ID [--title T] [--desc D] [--status S] [--who W] [--when YYYY-MM-DD
 ken move     ID --to STATUS                                 # raccourci status
 ken done     ID                                             # raccourci `update ID --status done`
 ken sync     [--json]                                       # mirror les tasks dans sync_dir
+ken usage push [--from claude-code|json] [--task ID] [--session S|--transcript F] [--whole-session] [--dry-run]
+ken usage show ID [--json]                                  # tokens LLM consommes par la task (#1261)
 ken self-update                                             # pip install --upgrade kenboard
 ken help                                                    # affiche le agent_guide.md (LLM cheatsheet)
 ```
@@ -276,6 +278,40 @@ Idempotent : reecriture des fichiers dont le titre/contenu a change,
 suppression des fichiers correspondant a des tasks supprimees ou
 deplacees hors du projet. Premier appel `ken sync` ajoute la cle
 `sync_dir=` au `.ken` si elle n'y est pas encore.
+
+### `ken usage` — tokens LLM par task (#1261)
+
+Le board enregistre les tokens consommes par l'agent pour chaque task
+(contrat cote serveur : [`llm-usage.md`](llm-usage.md)). En usage
+courant **rien a faire** : dans une session Claude Code, `ken move`,
+`ken update --status` et `ken done` poussent automatiquement l'usage
+de la task, apres le changement de statut.
+
+- **Attribution** : la session est retrouvee via
+  `CLAUDE_CODE_SESSION_ID` (exporte par Claude Code dans l'env des
+  commandes). Les appels entre `ken move N --to doing` et le passage de
+  N a un autre statut sont comptes pour N, sous-agents inclus (sommes
+  depuis leurs propres transcripts).
+- **Idempotent** : chaque push envoie le cumul de la session et
+  remplace la ligne cote serveur — pousser souvent est sans risque.
+- **Jamais bloquant** : une erreur reseau, un 5xx ou un 429 met le
+  payload en file dans `$XDG_CACHE_HOME/ken/usage/` (mode 0600), rejoue
+  au prochain push vers le meme board ; un refus definitif (4xx)
+  s'affiche en warning. Le changement de statut, lui, a deja eu lieu.
+- **Desactiver** : `KEN_USAGE=off`.
+
+```sh
+ken usage push --dry-run                 # voir ce qui serait pousse pour la session courante
+ken usage push                           # pousser toutes les tasks de la session courante
+ken usage push --task 42 --whole-session # session sans `ken move` : tout compter pour #42
+ken usage push --transcript s.jsonl      # une autre session Claude Code
+my-harness-export | ken usage push --from json --task 42   # tout autre harnais
+ken usage show 42                        # tokens par modele + total (pas de prix)
+```
+
+`--from json` lit sur stdin un corps `{"entries": [...]}` (ou la liste
+seule) deja normalise selon [`llm-usage.md`](llm-usage.md) ; c'est le
+point d'entree des harnais autres que Claude Code.
 
 ### Commandes utilitaires
 

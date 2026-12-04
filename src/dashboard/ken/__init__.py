@@ -39,6 +39,7 @@ from dashboard.ken import polish as _polish_module  # noqa: F401
 from dashboard.ken import sync as _sync_module  # noqa: F401
 from dashboard.ken import task_edit as _task_edit_module  # noqa: F401
 from dashboard.ken import tasks as _tasks_module  # noqa: F401
+from dashboard.ken import usage as _usage_module  # noqa: F401
 from dashboard.ken import wiki as _wiki_module  # noqa: F401
 from dashboard.ken import wiki_build as _wiki_build_module  # noqa: F401
 from dashboard.ken import wiki_groom as _wiki_groom_module  # noqa: F401

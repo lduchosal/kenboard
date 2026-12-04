@@ -18,6 +18,7 @@ from dashboard.ken.config import TASK_COLUMNS, VALID_STATUSES, KenConfig
 from dashboard.ken.fmt import _output
 from dashboard.ken.http import _request, _require_project
 from dashboard.ken.task_edit import _review_update_reminder, _wiki_groom_reminder
+from dashboard.ken.usage_push import auto_push
 
 
 @cli.command()
@@ -175,6 +176,7 @@ def move(ctx: click.Context, task_id: int, to_status: str) -> None:
         cfg, "PATCH", f"/api/v1/tasks/{task_id}", body={"status": to_status}
     )
     click.echo(f"Task #{task['id']} → {task['status']}")
+    auto_push(cfg, task_id)
     if to_status == "review":
         _review_update_reminder(task_id)
         _wiki_groom_reminder(task_id)
@@ -188,3 +190,4 @@ def done(ctx: click.Context, task_id: int) -> None:
     cfg: KenConfig = ctx.obj["cfg"]
     task = _request(cfg, "PATCH", f"/api/v1/tasks/{task_id}", body={"status": "done"})
     click.echo(f"Task #{task['id']} → {task['status']}")
+    auto_push(cfg, task_id)

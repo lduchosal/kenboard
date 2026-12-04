@@ -100,6 +100,21 @@ Les lignes OpenAI et Gemini sont à revérifier sur la documentation du
 fournisseur au moment d'écrire l'adaptateur ; `raw` permet de
 renormaliser après coup si une conversion s'avère fausse.
 
+## Envoyer l'usage depuis un harnais
+
+`ken` porte le collecteur Claude Code et le point d'entrée générique
+(détail : [`ken-cli.md`](ken-cli.md#ken-usage--tokens-llm-par-task-1261)) :
+
+- **Claude Code** : rien à faire. `ken move`, `ken update --status` et
+  `ken done` poussent l'usage de la task après chaque changement de
+  statut ; `ken usage push` pousse toutes les tasks de la session.
+- **Tout autre harnais** : produire le payload normalisé et le passer à
+  `ken usage push --from json --task <id>` (stdin), ou appeler l'API
+  directement.
+
+Les échecs récupérables (réseau, 5xx, 429) sont mis en file localement
+et rejoués au push suivant ; l'upsert rend ces rejeux sans risque.
+
 ## Attribution à une task
 
 Le collecteur doit savoir à quelle task appartient chaque appel. Le
@@ -113,7 +128,8 @@ point commun à tous les harnais est qu'ils pilotent le board **via
   ils sont lancés, et leurs tokens sont ceux de leurs propres appels
   (pas un résumé renvoyé au parent).
 - Un harnais qui connaît sa task à l'avance (agent lancé par
-  automatisation) la déclare explicitement.
+  automatisation) la déclare explicitement (`--task`, et pour une
+  session Claude Code sans `ken move` : `--whole-session`).
 
 ## Écrire un adaptateur
 

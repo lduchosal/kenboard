@@ -17,6 +17,7 @@ from dashboard.ken.cli import cli
 from dashboard.ken.config import TASK_COLUMNS, VALID_STATUSES, KenConfig
 from dashboard.ken.fmt import _output
 from dashboard.ken.http import _request, _require_project
+from dashboard.ken.usage_push import auto_push
 
 # tasks.attachement is MEDIUMTEXT (16 MB) — pre-check on the client so an
 # oversized SVG fails with a clear CLI error instead of a 422 round-trip.
@@ -216,6 +217,8 @@ def update(  # noqa: PLR0913
         sys.exit(1)
     task = _request(cfg, "PATCH", f"/api/v1/tasks/{task_id}", body=body)
     _output(task, json_mode=json_mode, columns=TASK_COLUMNS)
+    if status is not None:
+        auto_push(cfg, task_id)
     if status == "review":
         _review_update_reminder(task_id)
         _wiki_groom_reminder(task_id)

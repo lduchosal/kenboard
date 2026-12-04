@@ -141,6 +141,17 @@ with the package and printed by `ken help`.
 The agent owns transitions `todo → doing → review`. The user owns the
 `review → done` transition.
 
+## Token usage (#1261)
+
+The board records the LLM tokens spent on each task. Inside Claude Code
+there is nothing to do: `ken move`, `ken update --status` and `ken done`
+push the task's usage after the status change (the calls between
+`--to doing` and the next status, sub-agents included). That is one more
+reason to move the card to `doing` **before** starting — work done
+outside the window is not counted. A push failure only prints a warning;
+`ken usage push --dry-run` shows what would be sent, `ken usage show <id>`
+what the board has. Other harnesses: `ken usage push --from json --task <id>`.
+
 ## Filters and output
 
 Always use the native filters; never pipe through jq, awk, or Python:
