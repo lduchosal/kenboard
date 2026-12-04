@@ -67,10 +67,11 @@ def read_hook_input(stream: IO[str]) -> dict[str, Any]:
 
 
 def _transcript_of(payload: dict[str, Any]) -> Path | None:
-    """``transcript_path`` from stdin, else the session id (stdin, then env)."""
-    path = payload.get("transcript_path")
-    if isinstance(path, str) and path and Path(path).is_file():
-        return Path(path)
+    """The session's transcript, looked up by id (stdin, then environment).
+
+    ``transcript_path`` from stdin is deliberately ignored: only transcripts found under
+    Claude Code's projects directory are ever opened (``find_transcript``).
+    """
     session = payload.get("session_id") or os.environ.get(usage_claude.SESSION_ENV)
     return usage_claude.find_transcript(str(session or ""))
 

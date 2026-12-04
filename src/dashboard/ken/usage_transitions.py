@@ -19,7 +19,7 @@ _UPDATE_VALUE_OPTS = frozenset(
     | {"--attachement-file"}
 )
 _SHELL_SEPARATORS = frozenset({";", "&&", "||", "|", "&", "(", ")"})
-_ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_]\w*=", re.ASCII)
 
 
 def _split_shell(command: str) -> list[str]:

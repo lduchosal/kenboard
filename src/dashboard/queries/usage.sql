@@ -43,4 +43,4 @@ SELECT task_id, harness, harness_version, session_id, provider, model, calls,
        started_at, ended_at, reported_by, updated_at
 FROM task_usage
 WHERE task_id = :task_id
-ORDER BY started_at IS NULL, started_at ASC, harness ASC, session_id ASC, model ASC;
+ORDER BY started_at IS NULL ASC, started_at ASC, harness ASC, session_id ASC, model ASC;

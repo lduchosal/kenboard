@@ -88,7 +88,7 @@ class SessionUsage:
 
     def task_ids(self) -> list[int]:
         """Return the tasks this session consumed tokens for."""
-        return sorted({tid for tid, _ in self.by_task})
+        return sorted({key[0] for key in self.by_task})
 
 
 # -- Locating transcripts -----------------------------------------------------------
@@ -100,11 +100,16 @@ def claude_config_dir() -> Path:
 
 
 def find_transcript(session_id: str, config_dir: Path | None = None) -> Path | None:
-    """Find ``<session_id>.jsonl`` under ``projects/*/``, or ``None``."""
+    """Find ``<session_id>.jsonl`` under ``projects/*/``, or ``None``.
+
+    The session id may come from outside (hook stdin, environment): it is only ever
+    compared with the names of the transcripts listed there, never joined into a path —
+    nothing outside Claude Code's projects directory can be opened through it.
+    """
     projects = (config_dir or claude_config_dir()) / "projects"
     if not session_id or not projects.is_dir():
         return None
-    return next(projects.glob(f"*/{session_id}.jsonl"), None)
+    return next((p for p in projects.glob("*/*.jsonl") if p.stem == session_id), None)
 
 
 # -- Reading a transcript ----------------------------------------------------------

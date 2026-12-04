@@ -57,51 +57,58 @@ class TestUsageEntry:
         assert e.started_at == datetime(2026, 11, 28, 17, 50, 13)
 
     def test_reasoning_must_be_subset_of_output(self):
+        data = _entry(output_tokens=10, reasoning_tokens=11)
         with pytest.raises(ValidationError, match="subset of output_tokens"):
-            UsageEntry(**_entry(output_tokens=10, reasoning_tokens=11))
+            UsageEntry(**data)
 
     def test_negative_tokens_rejected(self):
+        data = _entry(input_tokens=-1)
         with pytest.raises(ValidationError):
-            UsageEntry(**_entry(input_tokens=-1))
+            UsageEntry(**data)
 
     def test_ended_before_started_rejected(self):
+        data = _entry(
+            started_at="2026-11-28T18:00:00Z", ended_at="2026-11-28T17:00:00Z"
+        )
         with pytest.raises(ValidationError, match="precedes"):
-            UsageEntry(
-                **_entry(
-                    started_at="2026-11-28T18:00:00Z", ended_at="2026-11-28T17:00:00Z"
-                )
-            )
+            UsageEntry(**data)
 
     @pytest.mark.parametrize("field", ["harness", "session_id", "model"])
     def test_identifier_required(self, field):
+        data = _entry(**{field: ""})
         with pytest.raises(ValidationError):
-            UsageEntry(**_entry(**{field: ""}))
+            UsageEntry(**data)
 
     @pytest.mark.parametrize(
         "field", ["harness", "session_id", "model", "provider", "harness_version"]
     )
     def test_angle_brackets_rejected(self, field):
+        data = _entry(**{field: "<script>"})
         with pytest.raises(ValidationError):
-            UsageEntry(**_entry(**{field: "<script>"}))
+            UsageEntry(**data)
 
     def test_column_width_enforced(self):
+        data = _entry(model="m" * 129)
         with pytest.raises(ValidationError):
-            UsageEntry(**_entry(model="m" * 129))
+            UsageEntry(**data)
 
     def test_unknown_field_rejected(self):
         # A typo in a counter name must not silently drop the value.
+        data = _entry(cache_creation_tokens=5)
         with pytest.raises(ValidationError):
-            UsageEntry(**_entry(cache_creation_tokens=5))
+            UsageEntry(**data)
 
     def test_raw_too_large_rejected(self):
+        data = _entry(raw={"blob": "x" * RAW_MAX_BYTES})
         with pytest.raises(ValidationError, match="raw exceeds"):
-            UsageEntry(**_entry(raw={"blob": "x" * RAW_MAX_BYTES}))
+            UsageEntry(**data)
 
 
 class TestUsagePush:
     def test_duplicate_rows_rejected(self):
+        entries = [_entry(), _entry()]
         with pytest.raises(ValidationError, match="duplicate"):
-            UsagePush(entries=[_entry(), _entry()])
+            UsagePush(entries=entries)
 
     def test_empty_rejected(self):
         with pytest.raises(ValidationError):

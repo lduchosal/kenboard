@@ -384,8 +384,10 @@ qu'une fois ce dossier marque de confiance.
 Ce que fait le hook, a chaque tour :
 
 - lit le JSON que Claude Code lui passe sur stdin (`session_id`,
-  `transcript_path`, `hook_event_name`) — a defaut,
-  `CLAUDE_CODE_SESSION_ID` ;
+  `hook_event_name`) — a defaut, `CLAUDE_CODE_SESSION_ID` — et retrouve
+  le transcript **par son id** sous `~/.claude/projects/` ; le
+  `transcript_path` recu n'est jamais ouvert (seuls les transcripts de
+  Claude Code sont lus) ;
 - recalcule l'usage de la session (sous-agents compris) et ne pousse
   que les tasks dont les compteurs ont change depuis le dernier push
   (empreinte par board/task/session sous `$XDG_CACHE_HOME/ken/usage-state/`,

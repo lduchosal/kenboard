@@ -164,7 +164,9 @@ point commun à tous les harnais est qu'ils pilotent le board **via
   commandes lancées par l'agent : `ken`, appelé par l'agent, retrouve sa
   session sans configuration.
 - Les hooks `Stop` / `SessionEnd` reçoivent sur stdin `session_id` et
-  `transcript_path` : c'est la source du hook `ken usage hook`. Un hook
+  `transcript_path` : `ken usage hook` retrouve le transcript par le
+  `session_id`, parmi les fichiers de `projects/`, et n'ouvre jamais un
+  chemin reçu tel quel. Un hook
   `Stop` ne doit jamais sortir en 2 (cela empêche l'agent de s'arrêter).
 - Les transcripts sont purgés après `cleanupPeriodDays` (30 jours par
   défaut) : pousser avant.

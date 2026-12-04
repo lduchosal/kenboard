@@ -108,6 +108,20 @@ def _is_ours(handler: object) -> bool:
     )
 
 
+def _strip_group(group: object) -> object | None:
+    """A matcher group without our handlers; ``None`` when nothing is left."""
+    if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):
+        return group  # not ours to judge: keep it as is
+    handlers = [h for h in group["hooks"] if not _is_ours(h)]
+    return {**group, "hooks": handlers} if handlers else None
+
+
+def _strip_event(groups: list[object]) -> list[object]:
+    """The groups of one event, without our handlers (empty groups dropped)."""
+    stripped = (_strip_group(group) for group in groups)
+    return [group for group in stripped if group is not None]
+
+
 def without_hook(settings: dict[str, Any]) -> dict[str, Any]:
     """Copy of ``settings`` without any ``ken usage hook`` handler."""
     result = copy.deepcopy(settings)
@@ -116,21 +130,10 @@ def without_hook(settings: dict[str, Any]) -> dict[str, Any]:
         return result
     for event in HOOK_EVENTS:
         groups = hooks.get(event)
-        if not isinstance(groups, list):
-            continue
-        kept = []
-        for group in groups:
-            if isinstance(group, dict) and isinstance(group.get("hooks"), list):
-                handlers = [h for h in group["hooks"] if not _is_ours(h)]
-                if not handlers:
-                    continue
-                kept.append({**group, "hooks": handlers})
-            else:
-                kept.append(group)
-        if kept:
-            hooks[event] = kept
-        else:
-            del hooks[event]
+        if isinstance(groups, list):
+            hooks[event] = _strip_event(groups)
+            if not hooks[event]:
+                del hooks[event]
     if not hooks:
         del result["hooks"]
     return result

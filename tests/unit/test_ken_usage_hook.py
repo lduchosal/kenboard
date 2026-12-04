@@ -41,8 +41,8 @@ def _no_ken_env(monkeypatch):
 def _stdin(path, event="Stop"):
     return json.dumps(
         {
-            "session_id": SESSION,
-            "transcript_path": str(path),
+            "session_id": path.stem,
+            "transcript_path": "/etc/passwd",  # ignored: looked up by session id
             "cwd": "/x",
             "hook_event_name": event,
         }
