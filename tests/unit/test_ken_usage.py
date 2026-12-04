@@ -95,6 +95,11 @@ def _subagent(transcript: Path, agent_id: str, tool_use_id: str, lines: list[dic
 @pytest.fixture
 def transcript() -> Path:
     """A session that works task 7, spawns a sub-agent (which spawns another)."""
+    return build_transcript()
+
+
+def build_transcript() -> Path:
+    """Write the ``transcript`` fixture's session (shared with the hook tests)."""
     path = (
         Path(os.environ["CLAUDE_CONFIG_DIR"])
         / "projects"

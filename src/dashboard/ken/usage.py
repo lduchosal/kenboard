@@ -6,11 +6,13 @@
 harness. ``show`` reads it back. Contract: ``doc/llm-usage.md``.
 
 The everyday path needs none of this: ``ken move`` / ``ken update --status`` / ``ken
-done`` push automatically inside a Claude Code session (``usage_push.auto_push``).
+done`` push automatically inside a Claude Code session (``usage_push.auto_push``), and
+``hook`` — installed once by ``install-hook`` — pushes after every turn.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
@@ -19,7 +21,7 @@ from typing import Any
 
 import click
 
-from dashboard.ken import usage_claude, usage_push
+from dashboard.ken import usage_claude, usage_hook, usage_install, usage_push
 from dashboard.ken.cli import cli
 from dashboard.ken.config import KenConfig
 from dashboard.ken.fmt import _format_columns
@@ -178,3 +180,52 @@ def show(ctx: click.Context, task_id: int, *, json_mode: bool) -> None:
     click.echo(_format_columns(rows, _USAGE_COLUMNS))
     sessions = {(e["harness"], e["session_id"]) for e in body["entries"]}
     click.echo(f"({len(sessions)} session(s); raw tokens — prices are not applied)")
+
+
+@usage.command()
+@click.pass_context
+def hook(ctx: click.Context) -> None:
+    """Claude Code Stop/SessionEnd hook: push the session's usage, silently.
+
+    Reads the hook's JSON on stdin (session, transcript), pushes every task whose
+    counters changed since the last push, logs to ``$XDG_CACHE_HOME/ken/usage-hook.log``
+    and always exits 0. Install it with ``ken usage install-hook``.
+    """
+    if not usage_push.enabled():
+        return
+    try:
+        payload = usage_hook.read_hook_input(sys.stdin)
+        lines = usage_hook.run_hook(ctx.obj["cfg"], payload)
+    except Exception as e:  # noqa: BLE001 — a hook must never fail the turn
+        lines = [f"error {type(e).__name__}: {e}"]
+    with contextlib.suppress(OSError):
+        usage_hook.write_log(lines)
+
+
+@usage.command(name="install-hook")
+@click.option(
+    "--scope",
+    type=click.Choice(usage_install.SCOPES),
+    default="auto",
+    show_default=True,
+    help="project = .claude/settings.json (versioned), local = settings.local.json, "
+    "user = ~/.claude/settings.json; auto = project if ken lives in the project",
+)
+@click.option("--remove", is_flag=True, help="Remove the hook instead")
+@click.option("--check", "check_only", is_flag=True, help="Show where it is installed")
+@click.option("--dry-run", is_flag=True, help="Print the diff, write nothing")
+@click.pass_context
+def install_hook(
+    ctx: click.Context, *, scope: str, remove: bool, check_only: bool, dry_run: bool
+) -> None:
+    """Declare ``ken usage hook`` as a Claude Code Stop/SessionEnd hook.
+
+    Merges into the settings file (other settings and hooks are kept) and prints the
+    diff; re-running changes nothing. --check exits 1 when no installed hook can run.
+    """
+    cfg: KenConfig = ctx.obj["cfg"]
+    if check_only:
+        if not usage_install.check(cfg):
+            sys.exit(1)
+        return
+    usage_install.install(cfg, scope, remove=remove, dry_run=dry_run)

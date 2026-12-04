@@ -105,9 +105,12 @@ renormaliser après coup si une conversion s'avère fausse.
 `ken` porte le collecteur Claude Code et le point d'entrée générique
 (détail : [`ken-cli.md`](ken-cli.md#ken-usage--tokens-llm-par-task-1261)) :
 
-- **Claude Code** : rien à faire. `ken move`, `ken update --status` et
-  `ken done` poussent l'usage de la task après chaque changement de
-  statut ; `ken usage push` pousse toutes les tasks de la session.
+- **Claude Code** : `ken move`, `ken update --status` et `ken done`
+  poussent l'usage de la task après chaque changement de statut ;
+  `ken usage install-hook` (une fois par repo) ajoute un hook `Stop` /
+  `SessionEnd` qui repousse le cumul de la session à chaque tour, pour
+  qu'une session interrompue en cours de task ne perde rien ;
+  `ken usage push` pousse toutes les tasks de la session à la demande.
 - **Tout autre harnais** : produire le payload normalisé et le passer à
   `ken usage push --from json --task <id>` (stdin), ou appeler l'API
   directement.
@@ -157,6 +160,9 @@ point commun à tous les harnais est qu'ils pilotent le board **via
 - `CLAUDE_CODE_SESSION_ID` est exporté dans l'environnement des
   commandes lancées par l'agent : `ken`, appelé par l'agent, retrouve sa
   session sans configuration.
+- Les hooks `Stop` / `SessionEnd` reçoivent sur stdin `session_id` et
+  `transcript_path` : c'est la source du hook `ken usage hook`. Un hook
+  `Stop` ne doit jamais sortir en 2 (cela empêche l'agent de s'arrêter).
 - Les transcripts sont purgés après `cleanupPeriodDays` (30 jours par
   défaut) : pousser avant.
 

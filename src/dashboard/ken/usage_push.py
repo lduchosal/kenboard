@@ -41,21 +41,31 @@ def spool_dir() -> Path:
     return Path(base) / "ken" / "usage"
 
 
+def enabled() -> bool:
+    """Whether automatic pushes are on (``KEN_USAGE`` is not ``off``/``0``/…)."""
+    return os.environ.get(USAGE_ENV, "").lower() not in ("off", "0", "false", "no")
+
+
+def payload_key(base_url: str, task_id: int, session_id: str) -> str:
+    """Stable file name stem of a (board, task, session) payload."""
+    digest = hashlib.sha256(f"{base_url}|{task_id}|{session_id}".encode()).hexdigest()
+    return digest[:24]
+
+
 def _spool_path(base_url: str, task_id: int, session_id: str) -> Path:
     """One file per (board, task, session): a newer cumulative push replaces it."""
-    digest = hashlib.sha256(f"{base_url}|{task_id}|{session_id}".encode()).hexdigest()
-    return spool_dir() / f"{digest[:24]}.json"
+    return spool_dir() / f"{payload_key(base_url, task_id, session_id)}.json"
 
 
-def _session_of(entries: list[dict[str, Any]]) -> str:
+def session_of(entries: list[dict[str, Any]]) -> str:
     """Session of a payload (validated by the server, so read defensively)."""
     first = entries[0] if entries and isinstance(entries[0], dict) else {}
     return str(first.get("session_id", ""))
 
 
-def _spool(cfg: KenConfig, task_id: int, entries: list[dict[str, Any]]) -> None:
+def spool(cfg: KenConfig, task_id: int, entries: list[dict[str, Any]]) -> None:
     """Keep a payload for a later retry (best effort, mode 0600)."""
-    path = _spool_path(cfg.base_url, task_id, _session_of(entries))
+    path = _spool_path(cfg.base_url, task_id, session_of(entries))
     path.parent.mkdir(parents=True, exist_ok=True)
     record = {"base_url": cfg.base_url, "task_id": task_id, "entries": entries}
     path.write_text(json.dumps(record), encoding="utf-8")
@@ -63,7 +73,10 @@ def _spool(cfg: KenConfig, task_id: int, entries: list[dict[str, Any]]) -> None:
 
 
 def send(
-    cfg: KenConfig, task_id: int, entries: list[dict[str, Any]]
+    cfg: KenConfig,
+    task_id: int,
+    entries: list[dict[str, Any]],
+    timeout: float = _TIMEOUT_SECONDS,
 ) -> tuple[str, str]:
     """PUT ``entries`` for ``task_id``; never raises, never exits.
 
@@ -73,26 +86,28 @@ def send(
     url = f"{cfg.base_url}/api/v1/tasks/{task_id}/usage"
     req = _build_request(cfg, "PUT", url, {"entries": entries})
     try:
-        with urllib_request.urlopen(
-            req, context=_SSL_CTX, timeout=_TIMEOUT_SECONDS
-        ) as resp:
+        with urllib_request.urlopen(req, context=_SSL_CTX, timeout=timeout) as resp:
             resp.read()
     except urllib_error.HTTPError as e:
         with e:
             detail = f"HTTP {e.code}: {e.read().decode('utf-8', errors='replace')}"
         if e.code >= _HTTP_SERVER_ERROR or e.code in _RETRYABLE_STATUSES:
-            _spool(cfg, task_id, entries)
+            spool(cfg, task_id, entries)
             return "spooled", detail
         return "rejected", detail
     except (urllib_error.URLError, OSError) as e:
-        _spool(cfg, task_id, entries)
+        spool(cfg, task_id, entries)
         return "spooled", str(getattr(e, "reason", e))
-    _spool_path(cfg.base_url, task_id, _session_of(entries)).unlink(missing_ok=True)
+    _spool_path(cfg.base_url, task_id, session_of(entries)).unlink(missing_ok=True)
     return "ok", ""
 
 
-def replay_spool(cfg: KenConfig) -> int:
-    """Re-send the spooled payloads of this board; return how many went through."""
+def replay_spool(cfg: KenConfig, timeout: float = _TIMEOUT_SECONDS) -> int:
+    """Re-send the spooled payloads of this board; return how many went through.
+
+    Stops at the first retryable failure: the board is still unreachable, and waiting
+    for one timeout per spooled file would only stall the caller.
+    """
     sent = 0
     for path in sorted(spool_dir().glob("*.json")):
         try:
@@ -102,14 +117,16 @@ def replay_spool(cfg: KenConfig) -> int:
             continue
         if record.get("base_url") != cfg.base_url:
             continue  # another board: its own token will replay it
-        outcome, _ = send(cfg, int(record["task_id"]), record["entries"])
+        outcome, _ = send(cfg, int(record["task_id"]), record["entries"], timeout)
+        if outcome == "spooled":
+            break
         if outcome == "rejected":
             path.unlink(missing_ok=True)
         sent += outcome == "ok"
     return sent
 
 
-def _total(entries: list[dict[str, Any]]) -> int:
+def total_tokens(entries: list[dict[str, Any]]) -> int:
     """Total tokens consumed by ``entries`` (disjoint buckets: a plain sum)."""
     keys = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
     return sum(int(e.get(k) or 0) for e in entries if isinstance(e, dict) for k in keys)
@@ -120,7 +137,7 @@ def report(
 ) -> None:
     """Print a one-line outcome on stderr (keeps ``--json`` stdout clean)."""
     if outcome == "ok":
-        total = f"{_total(entries):,}".replace(",", " ")
+        total = f"{total_tokens(entries):,}".replace(",", " ")
         click.echo(
             f"Usage: #{task_id} ← {len(entries)} model(s), {total} tokens", err=True
         )
@@ -143,7 +160,7 @@ def auto_push(cfg: KenConfig, task_id: int) -> None:
     ``KEN_USAGE=off``; any unexpected error is downgraded to a warning — the status
     change already happened and must not look failed.
     """
-    if os.environ.get(USAGE_ENV, "").lower() in ("off", "0", "false", "no"):
+    if not enabled():
         return
     transcript = usage_claude.find_transcript(
         os.environ.get(usage_claude.SESSION_ENV, "")

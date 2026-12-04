@@ -211,8 +211,9 @@ Token usage (#1261): inside Claude Code, `ken move` / `ken update --status` /
 `ken done` push the task's LLM usage automatically (window `--to doing` → next
 status, sub-agents included) — another reason step 2 comes *before* the work.
 A push failure is a warning, never an error; `ken usage push --dry-run` /
-`ken usage show <id>` to inspect, `KEN_USAGE=off` to disable. Contract and
-other harnesses: `doc/llm-usage.md`.
+`ken usage show <id>` to inspect, `KEN_USAGE=off` to disable. `ken usage
+install-hook` adds a `Stop`/`SessionEnd` hook that pushes after every turn
+(`--check` to verify). Contract and other harnesses: `doc/llm-usage.md`.
 
 Do **not** mark a task `done` yourself; that's the user's call after review.
 

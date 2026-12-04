@@ -26,6 +26,8 @@ ken done     ID                                             # raccourci `update 
 ken sync     [--json]                                       # mirror les tasks dans sync_dir
 ken usage push [--from claude-code|json] [--task ID] [--session S|--transcript F] [--whole-session] [--dry-run]
 ken usage show ID [--json]                                  # tokens LLM consommes par la task (#1261)
+ken usage hook                                              # hook Claude Code Stop/SessionEnd (stdin JSON)
+ken usage install-hook [--scope auto|project|local|user] [--remove] [--check] [--dry-run]
 ken self-update                                             # pip install --upgrade kenboard
 ken help                                                    # affiche le agent_guide.md (LLM cheatsheet)
 ```
@@ -312,6 +314,71 @@ ken usage show 42                        # tokens par modele + total (pas de pri
 `--from json` lit sur stdin un corps `{"entries": [...]}` (ou la liste
 seule) deja normalise selon [`llm-usage.md`](llm-usage.md) ; c'est le
 point d'entree des harnais autres que Claude Code.
+
+#### Hook Claude Code : un push a chaque tour
+
+Le push sur changement de statut laisse un trou : tout ce que l'agent
+consomme entre deux `ken move` reste dans le transcript local tant que
+la carte ne bouge pas, et se perd si la session meurt en cours de task
+(fermeture, `/clear`, crash) — les transcripts sont purges apres 30
+jours. `ken usage hook`, declare comme hook `Stop` (fin de chaque tour)
+et `SessionEnd` (fin de session), repousse le cumul de la session a
+chaque tour : le board n'a jamais plus d'un tour de retard.
+
+```sh
+ken usage install-hook --dry-run   # voir le diff du fichier de settings
+ken usage install-hook             # installer (fusion, relancable sans effet)
+ken usage install-hook --check     # ou est-il installe, l'executable existe-t-il ? (exit 1 sinon)
+ken usage install-hook --remove    # retirer
+```
+
+`install-hook` ecrit dans un fichier de settings Claude Code, en
+**fusionnant** (autres reglages et hooks conserves, ancienne entree
+`ken usage hook` remplacee) et en affichant le diff :
+
+| `--scope` | Fichier | Commande ecrite |
+|---|---|---|
+| `project` | `<racine>/.claude/settings.json` (versionne : chaque clone l'a) | `"$CLAUDE_PROJECT_DIR"/.venv/bin/ken usage hook` |
+| `local` | `<racine>/.claude/settings.local.json` (perso, gitignore) | idem, ou chemin absolu si `ken` vit hors du projet |
+| `user` | `~/.claude/settings.json` (tous les projets) | chemin absolu |
+| `auto` (defaut) | `project` si le `ken` qui tourne est dans le projet, sinon `local` | |
+
+`<racine>` est le dossier de `ken.ini` / `.ken`. `--scope project`
+refuse un `ken` hors du projet : un chemin propre a une machine n'a rien
+a faire dans un fichier versionne. Le hook ne passe pas par `$PATH`
+(non garanti dans le shell des hooks) mais par `$CLAUDE_PROJECT_DIR`,
+exporte par Claude Code. Claude Code recharge ses settings tout seul ;
+`/hooks` montre ce qui est actif. Les hooks d'un dossier ne tournent
+qu'une fois ce dossier marque de confiance.
+
+Ce que fait le hook, a chaque tour :
+
+- lit le JSON que Claude Code lui passe sur stdin (`session_id`,
+  `transcript_path`, `hook_event_name`) — a defaut,
+  `CLAUDE_CODE_SESSION_ID` ;
+- recalcule l'usage de la session (sous-agents compris) et ne pousse
+  que les tasks dont les compteurs ont change depuis le dernier push
+  (empreinte par board/task/session sous `$XDG_CACHE_HOME/ken/usage-state/`,
+  purgee apres 35 jours) : un tour hors de toute task ne coute aucune
+  requete ;
+- rejoue d'abord la file locale, puis pousse avec un timeout de 3 s ;
+  des que le board ne repond pas, le reste part en file sans nouvelle
+  attente ;
+- un payload refuse (4xx) est memorise comme un succes et n'est pas
+  renvoye tant que ses compteurs ne changent pas (`ken usage push`,
+  lui, envoie toujours) ;
+- **silencieux** : rien sur stdout/stderr, une ligne par push dans
+  `$XDG_CACHE_HOME/ken/usage-hook.log` (borne a 256 Kio) ;
+- **toujours exit 0** : un `Stop` qui sortirait en 2 empecherait
+  l'agent de s'arreter. Toute erreur finit dans le log ;
+- **inerte** hors d'un projet kenboard (aucun `ken.ini` / `.ken`
+  trouve) et avec `KEN_USAGE=off`.
+
+`Stop` est declare `async` (Claude Code n'attend pas le hook : aucun
+delai entre deux tours) ; `SessionEnd` est synchrone avec un timeout de
+10 s, la session n'ayant pas de tour suivant pour finir le travail.
+Restent hors de portee du hook : un processus tue (`kill -9`) et les
+sous-agents encore en cours a la fin du tour (comptes au tour suivant).
 
 ### Commandes utilitaires
 
