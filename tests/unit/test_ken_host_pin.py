@@ -139,16 +139,18 @@ class TestTokenTransport:
         ["http://board.test/api/v1/tasks", "ftp://board.test/x", "http://10.0.0.1/x"],
     )
     def test_token_refused_in_clear(self, url):
+        cfg = _cfg("x")
         with pytest.raises(InsecureTransportError, match="https://"):
-            _build_request(_cfg("x"), "GET", url)
+            _build_request(cfg, "GET", url)
 
     def test_no_token_plain_http_is_fine(self):
         req = _build_request(_cfg("x", token=None), "GET", "http://board.test/x")
         assert req.get_header("Authorization") is None
 
     def test_request_exits_with_a_clear_error(self, capsys):
+        cfg = _cfg("http://board.test")
         with pytest.raises(SystemExit) as exc:
-            _request(_cfg("http://board.test"), "GET", "/api/v1/tasks")
+            _request(cfg, "GET", "/api/v1/tasks")
         assert exc.value.code == 1
         assert "refusing to send the API token" in capsys.readouterr().err
 
