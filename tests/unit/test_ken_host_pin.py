@@ -112,7 +112,7 @@ class TestPinBaseUrl:
     def test_unwritable_ken_is_not_fatal(self, cwd_tmp):
         _ini(cwd_tmp, "https://board.test")
         _ken(cwd_tmp, "api_token=tok\n")
-        with patch("dashboard.ken.config._append_ken_line", side_effect=OSError):
+        with patch("dashboard.ken.host_pin._append_ken_line", side_effect=OSError):
             cfg = _load_config()
         assert cfg.base_url == "https://board.test"
 
