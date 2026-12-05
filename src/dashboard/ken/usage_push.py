@@ -26,7 +26,7 @@ import click
 
 from dashboard.ken import usage_claude
 from dashboard.ken.config import KenConfig
-from dashboard.ken.http import _SSL_CTX, _build_request
+from dashboard.ken.http import _SSL_CTX, InsecureTransportError, _build_request
 
 # Disables the automatic push of ``ken move|update|done``.
 USAGE_ENV = "KEN_USAGE"
@@ -84,7 +84,10 @@ def send(
     kept for later) or ``rejected`` (the board refused the payload for good).
     """
     url = f"{cfg.base_url}/api/v1/tasks/{task_id}/usage"
-    req = _build_request(cfg, "PUT", url, {"entries": entries})
+    try:
+        req = _build_request(cfg, "PUT", url, {"entries": entries})
+    except InsecureTransportError as e:
+        return "rejected", str(e.reason)
     try:
         with urllib_request.urlopen(req, context=_SSL_CTX, timeout=timeout) as resp:
             resp.read()

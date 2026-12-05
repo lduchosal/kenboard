@@ -152,9 +152,15 @@ def _write_config_files(
 
     if cfg.api_token:
         ken_target = cwd / KEN_FILE
-        ken_target.write_text(f"api_token={cfg.api_token}\n", encoding="utf-8")
+        # base_url next to the token pins it to its host (#1267): .ken beats
+        # ken.ini, so a later commit on ken.ini cannot send the token elsewhere.
+        ken_target.write_text(
+            f"api_token={cfg.api_token}\nbase_url={cfg.base_url}\n", encoding="utf-8"
+        )
         ken_target.chmod(0o600)
-        click.echo(f"Wrote {KEN_FILE} (api_token, mode 0600) — never commit it")
+        click.echo(
+            f"Wrote {KEN_FILE} (api_token + base_url, mode 0600) — never commit it"
+        )
         _add_to_gitignore(cwd)
     else:
         click.echo(

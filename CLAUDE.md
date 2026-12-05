@@ -154,7 +154,7 @@ works before any config exists — it cannot use the resolution chain, whose
 fallback is `http://localhost:9090` (#1013, #1021). It writes `ken.ini`
 (versioned, shared — `project_id`, `base_url`, `description` and the
 wiki/sync paths) and, when a token is resolved, `.ken` (mode 0600,
-gitignored, `api_token` only). Resolution chain for every other command:
+gitignored, `api_token` + the `base_url` it is pinned to — #1267). Resolution chain for every other command:
 flag > env > `.ken` > `ken.ini` > default. See `doc/ken-cli.md` for the
 split (#778).
 Then:

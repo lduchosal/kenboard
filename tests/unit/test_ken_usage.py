@@ -267,7 +267,7 @@ def _recorder(fail=None):
 def _run(args, impl, stdin=None):
     with patch("dashboard.ken.http.urllib_request.urlopen", impl):
         return CliRunner().invoke(
-            ken.cli, ["--base-url", "http://board", "--token", "t", *args], input=stdin
+            ken.cli, ["--base-url", "https://board", "--token", "t", *args], input=stdin
         )
 
 
@@ -289,7 +289,7 @@ class TestPush:
         r = _run(["usage", "push"], impl)
         assert r.exit_code == 0, r.output
         (put,) = _puts(calls)
-        assert put[1] == "http://board/api/v1/tasks/7/usage"
+        assert put[1] == "https://board/api/v1/tasks/7/usage"
         assert len(put[2]["entries"]) == 2
         assert "Usage: #7" in r.output
 
@@ -360,7 +360,7 @@ class TestSpool:
         r = _run(["usage", "push", "--from", "json", "--task", "3"], up, '[{"a": 1}]')
         assert r.exit_code == 0, r.output
         urls = [c[1] for c in _puts(calls)]
-        assert "http://board/api/v1/tasks/7/usage" in urls  # replayed
+        assert "https://board/api/v1/tasks/7/usage" in urls  # replayed
         assert list(usage_push.spool_dir().glob("*.json")) == []
 
     def test_server_error_spools(self, transcript):
@@ -386,7 +386,7 @@ class TestSpool:
                 ken.cli,
                 [
                     "--base-url",
-                    "http://other",
+                    "https://other",
                     "usage",
                     "push",
                     "--from",
@@ -396,7 +396,7 @@ class TestSpool:
                 ],
                 input="[{}]",
             )
-        assert [c[1] for c in _puts(calls)] == ["http://other/api/v1/tasks/3/usage"]
+        assert [c[1] for c in _puts(calls)] == ["https://other/api/v1/tasks/3/usage"]
 
     def test_corrupt_spool_file_dropped(self):
         usage_push.spool_dir().mkdir(parents=True)
@@ -422,7 +422,7 @@ class TestAutoPush:
         r = _run(args, impl)
         assert r.exit_code == 0, r.output
         assert [c[0] for c in calls] == ["PATCH", "PUT"]
-        assert calls[1][1] == "http://board/api/v1/tasks/7/usage"
+        assert calls[1][1] == "https://board/api/v1/tasks/7/usage"
 
     def test_plain_update_does_not_push(self, transcript, monkeypatch):
         monkeypatch.setenv(usage_claude.SESSION_ENV, SESSION)

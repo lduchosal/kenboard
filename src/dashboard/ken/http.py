@@ -9,6 +9,7 @@ import json as json_lib
 import sys
 from typing import TYPE_CHECKING, Any
 from urllib import error as urllib_error
+from urllib import parse as urllib_parse
 from urllib import request as urllib_request
 
 import click
@@ -68,6 +69,34 @@ def _default_base_url_hint(cfg: KenConfig) -> str:
     )
 
 
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+class InsecureTransportError(urllib_error.URLError):
+    """The API token would travel in clear over plain ``http://`` (#1267)."""
+
+    def __init__(self, scheme: str, host: str | None) -> None:
+        """Name the scheme and host the token was about to be sent to."""
+        super().__init__(
+            f"refusing to send the API token over {scheme}:// to {host} "
+            "— set an https:// base_url"
+        )
+
+
+def _check_token_transport(url: str) -> None:
+    """Refuse to send the token over ``http://`` to anything but loopback (#1267).
+
+    Raises:
+        InsecureTransportError: ``url`` is plain http to a non-loopback host.
+    """
+    parts = urllib_parse.urlsplit(url)
+    if parts.scheme == "https" or (
+        parts.scheme == "http" and parts.hostname in _LOOPBACK_HOSTS
+    ):
+        return
+    raise InsecureTransportError(parts.scheme, parts.hostname)
+
+
 def _build_request(
     cfg: KenConfig,
     method: str,
@@ -80,9 +109,14 @@ def _build_request(
         "Content-Type": "application/json",
         "User-Agent": f"ken/{_version()} Python/{sys.version.split()[0]}",
     }
+    req = urllib_request.Request(url, data=data, headers=headers, method=method)
     if cfg.api_token:
-        headers["Authorization"] = f"Bearer {cfg.api_token}"
-    return urllib_request.Request(url, data=data, headers=headers, method=method)
+        _check_token_transport(url)
+        # Unredirected: urllib copies ``req.headers`` onto a redirect, whatever host
+        # it points to (#1267) — the token goes to the URL ken was asked to call and
+        # nowhere else. A redirect then answers 401 instead of leaking it.
+        req.add_unredirected_header("Authorization", f"Bearer {cfg.api_token}")
+    return req
 
 
 def _try_request(cfg: KenConfig, method: str, path: str) -> Any:  # noqa: ANN401
@@ -130,7 +164,11 @@ def _request(
     401 as an expired token in the onboarding link, say).
     """
     url = cfg.base_url + path
-    req = _build_request(cfg, method, url, body)
+    try:
+        req = _build_request(cfg, method, url, body)
+    except InsecureTransportError as e:
+        click.echo(f"Error: {e.reason}", err=True)
+        sys.exit(1)
     try:
         with urllib_request.urlopen(req, context=_SSL_CTX) as resp:
             raw = resp.read()

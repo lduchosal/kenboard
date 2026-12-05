@@ -78,7 +78,7 @@ class TestHook:
         assert r.exit_code == 0
         assert r.output == ""
         (put,) = _puts(calls)
-        assert put[1] == "http://board/api/v1/tasks/7/usage"
+        assert put[1] == "https://board/api/v1/tasks/7/usage"
         assert f"Stop {SESSION} #7 ok" in _log()
 
     def test_unchanged_usage_not_resent(self, transcript):
@@ -119,7 +119,7 @@ class TestHook:
         up, calls = _recorder()
         _run(["usage", "hook"], up, _stdin(two_tasks))
         urls = {c[1] for c in _puts(calls)}
-        assert urls == {f"http://board/api/v1/tasks/{t}/usage" for t in (1, 2)}
+        assert urls == {f"https://board/api/v1/tasks/{t}/usage" for t in (1, 2)}
         assert list(usage_push.spool_dir().glob("*.json")) == []
 
     def test_spool_replay_stops_at_first_failure(self, two_tasks):
@@ -208,7 +208,7 @@ def project(tmp_path, monkeypatch) -> Path:
     root = tmp_path / "proj"
     (root / "sub").mkdir(parents=True)
     dotken = root / ".ken"
-    dotken.write_text("base_url=http://board\napi_token=t\n")
+    dotken.write_text("base_url=https://board\napi_token=t\n")
     dotken.chmod(0o600)
     exe = root / ".venv" / "bin" / "ken"
     exe.parent.mkdir(parents=True)
@@ -318,7 +318,7 @@ class TestInstallHook:
         r = _ken(["install-hook", "--check"])
         assert r.exit_code == 0, r.output
         assert f"Stop → {PROJECT_CMD}" in r.output
-        assert "Board: http://board" in r.output
+        assert "Board: https://board" in r.output
 
     def test_check_missing_executable_and_broken_file(self, project):
         _ken(["install-hook"])

@@ -55,7 +55,7 @@ def _fake_urlopen(responses):
         url = req.full_url
         body_bytes = req.data
         body_obj = json.loads(body_bytes.decode()) if body_bytes else None
-        calls.append((method, url, body_obj, dict(req.headers)))
+        calls.append((method, url, body_obj, {**req.headers, **req.unredirected_hdrs}))
         if not queue:
             raise AssertionError(f"unexpected call: {method} {url}")
         expected_method, expected_path_substr, payload = queue.pop(0)
@@ -95,12 +95,12 @@ class TestLoadConfig:
 
     def test_ken_file_in_cwd(self, cwd_tmp):
         (cwd_tmp / ".ken").write_text(
-            "project_id=abc\nbase_url=http://x:9090\napi_token=tok123\n"
+            "project_id=abc\nbase_url=https://x:9090\napi_token=tok123\n"
         )
         os.chmod(cwd_tmp / ".ken", 0o600)
         cfg = ken._load_config()
         assert cfg.project_id == "abc"
-        assert cfg.base_url == "http://x:9090"
+        assert cfg.base_url == "https://x:9090"
         assert cfg.api_token == "tok123"
         assert cfg.ken_file == cwd_tmp / ".ken"
 
@@ -126,8 +126,8 @@ class TestLoadConfig:
         assert cfg.project_id == "from-flag"
 
     def test_base_url_trailing_slash_stripped(self, cwd_tmp):
-        cfg = ken._load_config(base_url_override="http://x:9090/")
-        assert cfg.base_url == "http://x:9090"
+        cfg = ken._load_config(base_url_override="https://x:9090/")
+        assert cfg.base_url == "https://x:9090"
 
     @pytest.mark.skipif(sys.platform == "win32", reason="Unix file permissions")
     def test_warns_on_loose_permissions(self, cwd_tmp, capsys):
@@ -221,7 +221,7 @@ class TestRequest:
         impl, calls = _fake_urlopen([("GET", "/api/v1/projects", [{"id": "p1"}])])
         cfg = ken.KenConfig(
             project_id=None,
-            base_url="http://x:9090",
+            base_url="https://x:9090",
             api_token=None,
             ken_file=None,
         )
@@ -236,7 +236,7 @@ class TestRequest:
         impl, calls = _fake_urlopen([("GET", "/api/v1/projects", [])])
         cfg = ken.KenConfig(
             project_id=None,
-            base_url="http://x:9090",
+            base_url="https://x:9090",
             api_token="secret123",
             ken_file=None,
         )
@@ -247,7 +247,7 @@ class TestRequest:
     def test_post_sends_body(self, cwd_tmp):
         impl, calls = _fake_urlopen([("POST", "/api/v1/tasks", {"id": 1})])
         cfg = ken.KenConfig(
-            project_id="p", base_url="http://x:9090", api_token=None, ken_file=None
+            project_id="p", base_url="https://x:9090", api_token=None, ken_file=None
         )
         with patch("dashboard.ken.http.urllib_request.urlopen", impl):
             ken._request(cfg, "POST", "/api/v1/tasks", body={"title": "T"})
@@ -260,7 +260,7 @@ class TestRequest:
 def _http_error(code, body):
     """Build a urllib HTTPError carrying ``body`` as its response payload."""
     return urllib.error.HTTPError(
-        "http://x:9090/api/v1/tasks/1",
+        "https://x:9090/api/v1/tasks/1",
         code,
         "refused",
         email.message.Message(),
@@ -278,7 +278,9 @@ def _urlopen_raising(outcomes):
     queue = list(outcomes)
 
     def _impl(req, *_args, **_kwargs):
-        headers = {k.lower(): v for k, v in req.headers.items()}
+        headers = {
+            k.lower(): v for k, v in {**req.headers, **req.unredirected_hdrs}.items()
+        }
         calls.append((req.get_method(), req.full_url, req.data, headers))
         outcome = queue.pop(0)
         if isinstance(outcome, Exception):
@@ -490,9 +492,10 @@ class TestCliInit:
         ken_file = cwd_tmp / ".ken"
         content = ken_file.read_text(encoding="utf-8")
         assert "api_token=tok-secret" in content
-        # Config keys do NOT leak into .ken — they live in ken.ini.
+        # Config keys do NOT leak into .ken — they live in ken.ini — except
+        # base_url, which pins the token to its host (#1267).
         assert "project_id" not in content
-        assert "base_url" not in content
+        assert "base_url=https://board.test" in content
         if sys.platform != "win32":
             assert (ken_file.stat().st_mode & 0o777) == 0o600
         gi = (cwd_tmp / ".gitignore").read_text(encoding="utf-8")
@@ -676,24 +679,24 @@ class TestLoadConfigInI:
 
     def test_ini_file_provides_defaults(self, cwd_tmp):
         (cwd_tmp / "ken.ini").write_text(
-            "[ken]\nproject_id = from-ini\nbase_url = http://shared:9090\n",
+            "[ken]\nproject_id = from-ini\nbase_url = https://shared:9090\n",
         )
         cfg = ken._load_config()
         assert cfg.project_id == "from-ini"
-        assert cfg.base_url == "http://shared:9090"
+        assert cfg.base_url == "https://shared:9090"
         assert cfg.ini_file == cwd_tmp / "ken.ini"
         assert cfg.ken_file is None
 
     def test_ken_overrides_ini(self, cwd_tmp):
         (cwd_tmp / "ken.ini").write_text(
-            "[ken]\nproject_id = shared\nbase_url = http://shared:9090\n"
+            "[ken]\nproject_id = shared\nbase_url = https://shared:9090\n"
         )
-        (cwd_tmp / ".ken").write_text("base_url=http://local:9090\napi_token=secret\n")
+        (cwd_tmp / ".ken").write_text("base_url=https://local:9090\napi_token=secret\n")
         os.chmod(cwd_tmp / ".ken", 0o600)
         cfg = ken._load_config()
         # ken.ini provides project_id; .ken overrides base_url and adds the token.
         assert cfg.project_id == "shared"
-        assert cfg.base_url == "http://local:9090"
+        assert cfg.base_url == "https://local:9090"
         assert cfg.api_token == "secret"
 
     def test_env_overrides_ini(self, cwd_tmp, monkeypatch):
@@ -2391,7 +2394,7 @@ class TestSyncHelpers:
         (tmp_path / ".ken").write_text("project_id=p\n")
         cfg = ken.KenConfig(
             project_id="p",
-            base_url="http://x",
+            base_url="https://x",
             api_token=None,
             ken_file=tmp_path / ".ken",
             sync_dir="doc/kenboard",
@@ -2402,7 +2405,7 @@ class TestSyncHelpers:
         absolute = tmp_path / "abs"
         cfg = ken.KenConfig(
             project_id="p",
-            base_url="http://x",
+            base_url="https://x",
             api_token=None,
             ken_file=tmp_path / ".ken",
             sync_dir=str(absolute),

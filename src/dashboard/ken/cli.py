@@ -123,7 +123,8 @@ def init(ctx: click.Context, onboarding_url: str, *, force: bool) -> None:
     \b
       ken.ini  shared, versioned — project_id, base_url, description and the
                wiki/sync paths. Commit it; it never holds the token.
-      .ken     local secrets — api_token only, mode 0600, added to .gitignore.
+      .ken     local secrets — api_token and the base_url it is pinned to,
+               mode 0600, added to .gitignore.
     """
     link = parse_onboarding_url(read_url_argument(onboarding_url))
     cfg = _config_from_link(ctx, link)

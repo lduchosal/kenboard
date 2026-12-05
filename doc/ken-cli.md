@@ -110,6 +110,16 @@ Depuis #778, la config est splittee en deux :
   localement n'importe quelle cle de `ken.ini` (utile pour pointer un
   `base_url` perso ou un autre `project_id`).
 
+**Le token est lie a son hote (#1267, F2 de #1264).** `.ken` porte aussi le
+`base_url` auquel le token est destine : `ken init` l'ecrit, et un `.ken`
+plus ancien (token sans `base_url`) recoit au prochain lancement celui de
+`ken.ini` (*trust on first use*). Comme `.ken` gagne sur `ken.ini`, un
+commit sur `ken.ini` ne peut plus envoyer les tokens de l'equipe ailleurs :
+il declenche seulement un warning. `--base-url` / `KEN_BASE_URL` restent
+prioritaires et ne sont jamais epingles. En outre `ken` refuse d'envoyer le
+token en `http://` (sauf `localhost` / `127.0.0.1` / `::1`) et ne le
+transmet jamais sur une redirection.
+
 Exemple `ken.ini` (committable) :
 
 ```ini
@@ -124,6 +134,7 @@ Exemple `.ken` (gitignore) :
 
 ```
 api_token=kb_<43_chars>
+base_url=https://kenboard.example.com
 ```
 
 Recherche : `ken` remonte le cwd vers `/` jusqu'a trouver chacun des

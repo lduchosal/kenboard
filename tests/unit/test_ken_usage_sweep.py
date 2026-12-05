@@ -27,7 +27,7 @@ def root(tmp_path, monkeypatch) -> Path:
     project = tmp_path / "my.proj"
     (project / "sub").mkdir(parents=True)
     dotken = project / ".ken"
-    dotken.write_text("base_url=http://board\napi_token=t\n")
+    dotken.write_text("base_url=https://board\napi_token=t\n")
     dotken.chmod(0o600)
     monkeypatch.chdir(project)
     project = project.resolve()
