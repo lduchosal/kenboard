@@ -4,9 +4,10 @@ list/show/add/update/move/done + wiki subcommands.
 
 Section: `cli/ken`
 
-## En cours (1)
+## En cours (2)
 
 - [CHOCO INSTALL ken](choco-install-ken-1256.md) — _review_
+- [SEC / ken CLI : lier le token à son hôte (F2 de #1264)](sec-ken-cli-lier-le-token-a-son-hote-f2-de-1264-1267.md) — _review_
 
 ## Archivé (29)
 
