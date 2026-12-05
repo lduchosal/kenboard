@@ -186,3 +186,10 @@ CREATE TABLE IF NOT EXISTS task_usage (
     UNIQUE KEY uq_task_usage (task_id, harness, session_id, model),
     FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- schema_probe — migration 0025 (#1268, auto-update migration check).
+CREATE TABLE IF NOT EXISTS schema_probe (
+    id VARCHAR(16) NOT NULL PRIMARY KEY,
+    note VARCHAR(255) NOT NULL DEFAULT '',
+    applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
