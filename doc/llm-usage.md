@@ -244,9 +244,10 @@ USD par token) pour les fournisseurs présents dans `task_usage` (ou
 - les modèles utilisés que ni la carte ni la table ne tarifent sont
   signalés (`WARNING no price`).
 
-Hôte sans accès sortant : `--file <map.json>`. En production, `sync`
-tourne avec la mise à jour automatique (`service kenboard update`, qui
-ouvre déjà l'accès sortant pour PyPI).
+Hôte sans accès sortant : `--file <map.json>`. En production, un cron
+quotidien du rôle ansible `kenboard` lance `kenboard prices sync` (03:15,
+`/var/log/kenboard_prices.log`) ; `raw.githubusercontent.com` est dans les
+domaines sortants autorisés (`kenboardupdate.domain`).
 
 **Saisie manuelle.** Page `/admin/prices` (admins) : modèles utilisés
 avec le prix appliqué (les non tarifés en rouge, bouton *Saisir*),
