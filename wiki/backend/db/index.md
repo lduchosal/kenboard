@@ -4,6 +4,10 @@ aiosql queries, SQL migrations (dashboard.migrate), schema, PyMySQL connection.
 
 Section: `backend/db`
 
+## En cours (1)
+
+- [MIGRATION / tester l'application des migrations par service kenboard update (sonde 0025 + dumpkenboard)](migration-tester-l-application-des-migrations-par-service-kenboard-update-sonde-0025-dumpkenboard-1268.md) — _review_
+
 ## Archivé (5)
 
 - [QUALITY / Sonar - SQL ORDER BY ASC explicite](quality-sonar-sql-order-by-asc-explicite-81.md)
