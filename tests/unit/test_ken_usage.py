@@ -218,6 +218,26 @@ class TestSessionUsage:
         su = session_usage(path, whole_session_task=1)
         assert su.by_task[(1, OPUS)].reasoning_tokens == 3
 
+    def test_cache_write_1h_split(self, tmp_path):
+        usage = _usage(write=50) | {
+            "cache_creation": {
+                "ephemeral_5m_input_tokens": 10,
+                "ephemeral_1h_input_tokens": 40,
+            }
+        }
+        path = _write(tmp_path / "s.jsonl", _assistant("m", usage=usage))
+        counters = session_usage(path, whole_session_task=1).by_task[(1, OPUS)]
+        assert (counters.cache_write_tokens, counters.cache_write_1h_tokens) == (50, 40)
+
+    def test_cache_write_1h_clamped_and_optional(self, tmp_path):
+        over = _usage(write=5) | {"cache_creation": {"ephemeral_1h_input_tokens": 9}}
+        path = _write(
+            tmp_path / "s.jsonl",
+            _assistant("m1", usage=over) + _assistant("m2", usage=_usage(write=7)),
+        )
+        counters = session_usage(path, whole_session_task=1).by_task[(1, OPUS)]
+        assert (counters.cache_write_tokens, counters.cache_write_1h_tokens) == (12, 5)
+
     def test_garbage_lines_skipped(self, tmp_path):
         path = tmp_path / "s.jsonl"
         path.write_text(
@@ -493,6 +513,27 @@ class TestShow:
         assert OPUS in r.output
         assert "TOTAL" in r.output
         assert "1 session(s)" in r.output
+
+    def test_cost_column(self):
+        body = self._body([{"harness": "claude-code", "session_id": "s"}])
+        body["by_model"][0]["cost"] = {"usd": 18.8, "complete": True}
+        body["cost"] = {
+            "usd": 18.8,
+            "complete": False,
+            "unpriced_models": ["anthropic/x"],
+        }
+        r = _run(["usage", "show", "7"], self._impl(body))
+        assert "≈ $18.80" in r.output
+        assert "≥ $18.80" in r.output
+        assert "no price: anthropic/x" in r.output
+
+    def test_cost_absent_or_tiny(self):
+        body = self._body([{"harness": "claude-code", "session_id": "s"}])
+        body["cost"] = {"usd": 0.001, "complete": True, "unpriced_models": []}
+        r = _run(["usage", "show", "7"], self._impl(body))
+        assert "≈ <$0.01" in r.output  # TOTAL
+        model_line = next(line for line in r.output.splitlines() if OPUS in line)
+        assert model_line.rstrip().endswith("-")  # no cost for the model
 
     def test_empty(self):
         r = _run(["usage", "show", "7"], self._impl(self._body([])))

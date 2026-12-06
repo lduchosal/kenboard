@@ -16,6 +16,7 @@ from dashboard.auth_scopes import current_user_can
 from dashboard.branding import page_title
 from dashboard.db import Queries
 from dashboard.routes.charts import _build_wiki_sections_per_project_chart
+from dashboard.routes.cost_badges import attach_cost_badges
 from dashboard.routes.pages import (
     _build_context,
     _filter_by_scope,
@@ -54,6 +55,12 @@ def _attach_category_project_data(
                 "done": s["done"],
             }
         )
+    attach_cost_badges(
+        all_tasks,
+        queries,
+        conn,
+        queries.usage_rows_by_category(conn, category_id=cat_id),
+    )
     for p in cat_projects:
         p["tasks"] = tasks_by_project.get(p["id"], [])
         p["done"] = sum(1 for t in p["tasks"] if t["status"] == "done")

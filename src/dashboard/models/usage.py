@@ -3,9 +3,10 @@
 The contract every harness collector pushes to ``PUT /api/v1/tasks/<id>/usage``.
 Counters are raw tokens in **disjoint** buckets: their sum is everything the model
 consumed and produced. ``input_tokens`` excludes cached input (read or written);
-``reasoning_tokens`` is a subset of ``output_tokens``. The collector converts its
-provider's own semantics before pushing (doc/llm-usage.md); the server only checks the
-contract and never applies prices.
+``reasoning_tokens`` is a subset of ``output_tokens`` and ``cache_write_1h_tokens`` (the
+cache written with a 1-hour TTL, billed higher) a subset of ``cache_write_tokens``. The
+collector converts its provider's own semantics before pushing (doc/llm-usage.md); the
+server only checks the contract and never applies prices.
 """
 
 import json
@@ -72,6 +73,7 @@ class UsageEntry(BaseModel):
     reasoning_tokens: Tokens = 0
     cache_read_tokens: Tokens = 0
     cache_write_tokens: Tokens = 0
+    cache_write_1h_tokens: Tokens = 0
     started_at: UtcDatetime = None
     ended_at: UtcDatetime = None
     raw: dict[str, Any] | list[Any] | None = None
@@ -101,6 +103,9 @@ class UsageEntry(BaseModel):
         """Enforce the disjoint-bucket contract and a sane time window."""
         if self.reasoning_tokens > self.output_tokens:
             msg = "reasoning_tokens is a subset of output_tokens"
+            raise ValueError(msg)
+        if self.cache_write_1h_tokens > self.cache_write_tokens:
+            msg = "cache_write_1h_tokens is a subset of cache_write_tokens"
             raise ValueError(msg)
         if self.started_at and self.ended_at and self.ended_at < self.started_at:
             msg = "ended_at precedes started_at"
@@ -144,6 +149,7 @@ class TaskUsage(BaseModel):
     reasoning_tokens: int
     cache_read_tokens: int
     cache_write_tokens: int
+    cache_write_1h_tokens: int
     started_at: datetime | None
     ended_at: datetime | None
     reported_by: str
@@ -158,6 +164,7 @@ COUNTER_FIELDS: tuple[str, ...] = (
     "reasoning_tokens",
     "cache_read_tokens",
     "cache_write_tokens",
+    "cache_write_1h_tokens",
 )
 
 

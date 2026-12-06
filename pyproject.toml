@@ -292,6 +292,7 @@ max-complexity = 10
 # stdlib-only au boot) et ne charger flask/markdown/yaml qu'au besoin.
 "src/dashboard/cli.py" = ["PLC0415"]
 "src/dashboard/cli_burndown.py" = ["PLC0415"]
+"src/dashboard/cli_prices.py" = ["PLC0415"]
 "src/dashboard/ken/**" = ["PLC0415"]
 
 # -- deptry (ken #1238) -------------------------------------------------------

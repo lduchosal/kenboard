@@ -4,6 +4,7 @@
 
 import { API_BASE, apiCall, fmtDate, fmtDateTime } from './api.js';
 import { openEditTask } from './tasks.js';
+import { loadUsage } from './usage.js';
 
 export async function openFullscreen(btn, id) {
   const card = btn.closest('.kanban-task');
@@ -11,6 +12,9 @@ export async function openFullscreen(btn, id) {
   // Show the modal immediately with minimal data, then fill from API (#221).
   populateFullscreen({ id, title: '...' }, avatarColor, btn);
   document.getElementById('task-fullscreen').showModal();
+  // #1261: LLM tokens and cost, fetched alongside the task (hidden if none).
+  const usageEl = document.getElementById('fs-usage');
+  if (usageEl) void loadUsage(usageEl, id);
 
   try {
     const r = await apiCall(`${API_BASE}/tasks/${id}`);

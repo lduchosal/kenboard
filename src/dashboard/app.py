@@ -23,6 +23,7 @@ from dashboard.perf import init_perf
 from dashboard.routes import (
     categories_bp,
     keys_bp,
+    prices_bp,
     projects_bp,
     tasks_bp,
     usage_bp,
@@ -145,6 +146,7 @@ def _register_blueprints(app: Flask) -> None:
     app.register_blueprint(usage_bp)
     app.register_blueprint(users_bp)
     app.register_blueprint(keys_bp)
+    app.register_blueprint(prices_bp)
     app.register_blueprint(wiki_bp)
 
 

@@ -42,6 +42,7 @@ class Counters:
     reasoning_tokens: int = 0
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
+    cache_write_1h_tokens: int = 0
     started_at: str | None = None
     ended_at: str | None = None
 
@@ -55,7 +56,14 @@ class Counters:
         # thinking is part of output_tokens: clamp so the subset rule always holds.
         self.reasoning_tokens += min(int(details.get("thinking_tokens") or 0), output)
         self.cache_read_tokens += int(usage.get("cache_read_input_tokens") or 0)
-        self.cache_write_tokens += int(usage.get("cache_creation_input_tokens") or 0)
+        cache_write = int(usage.get("cache_creation_input_tokens") or 0)
+        self.cache_write_tokens += cache_write
+        # The 1-hour TTL part (billed 2x input vs 1.25x for 5 min): clamp so the
+        # subset rule always holds.
+        ttl = usage.get("cache_creation") or {}
+        self.cache_write_1h_tokens += min(
+            int(ttl.get("ephemeral_1h_input_tokens") or 0), cache_write
+        )
         if timestamp:
             if self.started_at is None or timestamp < self.started_at:
                 self.started_at = timestamp

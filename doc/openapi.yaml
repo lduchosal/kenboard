@@ -50,6 +50,8 @@ tags:
     description: User management. Admin-only.
   - name: keys
     description: API key management. Admin-only.
+  - name: prices
+    description: Model price table that values LLM usage (ken #1261). Admin-only.
 
 paths:
   /api/v1/categories:
@@ -352,8 +354,9 @@ paths:
       tags: [tasks]
       summary: LLM token usage recorded for a task (ken #1261)
       description: |
-        Stored rows plus totals and per-model totals. Raw tokens only — prices
-        are applied by the reader. Read scope on the task's project required.
+        Stored rows, totals and per-model totals, with their cost at the model
+        price table (computed on read, never stored; `/api/v1/prices`). Read
+        scope on the task's project required.
       responses:
         "200":
           description: Usage of the task
@@ -389,6 +392,50 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/prices:
+    get:
+      tags: [prices]
+      summary: Model price table and the models that have usage (admin, ken #1261)
+      responses:
+        "200":
+          description: Every price row (history included) and the used models
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [prices]
+      summary: Record a manual price (admin)
+      description: |
+        Source `manual`: `kenboard prices sync` never overwrites it. Replaces
+        the row of the same (provider, model, valid_from).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PriceManual"
+      responses:
+        "201":
+          description: Recorded
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/prices/{price_id}:
+    delete:
+      tags: [prices]
+      summary: Delete a price row (admin)
+      parameters:
+        - in: path
+          name: price_id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Deleted
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /api/v1/users:
     get:
@@ -881,7 +928,8 @@ components:
       description: |
         Cumulative counters of one (harness, session, model). Disjoint buckets:
         `input_tokens` excludes cached input, `reasoning_tokens` is a subset of
-        `output_tokens`.
+        `output_tokens`, `cache_write_1h_tokens` (1-hour TTL writes) a subset of
+        `cache_write_tokens`.
       properties:
         harness: { type: string, minLength: 1, maxLength: 64, example: claude-code }
         harness_version: { type: string, maxLength: 64, default: "" }
@@ -894,6 +942,7 @@ components:
         reasoning_tokens: { type: integer, minimum: 0, default: 0 }
         cache_read_tokens: { type: integer, minimum: 0, default: 0 }
         cache_write_tokens: { type: integer, minimum: 0, default: 0 }
+        cache_write_1h_tokens: { type: integer, minimum: 0, default: 0 }
         started_at: { type: string, format: date-time, nullable: true }
         ended_at: { type: string, format: date-time, nullable: true }
         raw:
@@ -920,10 +969,43 @@ components:
         reasoning_tokens: { type: integer }
         cache_read_tokens: { type: integer }
         cache_write_tokens: { type: integer }
+        cache_write_1h_tokens: { type: integer }
+
+    UsageCost:
+      type: object
+      description: |
+        API list price of the usage (USD). `usd` is null when nothing could be
+        valued; `complete` is false when some model has no price (`usd` is
+        then a minimum).
+      properties:
+        usd: { type: number, nullable: true }
+        complete: { type: boolean }
+        unpriced_models: { type: array, items: { type: string } }
+
+    PriceRates:
+      type: object
+      description: USD per million tokens; null = unknown for that bucket.
+      properties:
+        input_per_mtok: { type: number, nullable: true }
+        output_per_mtok: { type: number, nullable: true }
+        cache_read_per_mtok: { type: number, nullable: true }
+        cache_write_per_mtok: { type: number, nullable: true, description: 5-minute TTL }
+        cache_write_1h_per_mtok: { type: number, nullable: true }
+
+    PriceManual:
+      allOf:
+        - $ref: "#/components/schemas/PriceRates"
+        - type: object
+          additionalProperties: false
+          required: [provider, model, valid_from]
+          properties:
+            provider: { type: string, minLength: 1, maxLength: 32, example: anthropic }
+            model: { type: string, minLength: 1, maxLength: 128, example: claude-opus-5-5 }
+            valid_from: { type: string, format: date }
 
     TaskUsageReport:
       type: object
-      required: [task_id, entries, totals, by_model]
+      required: [task_id, entries, totals, by_model, cost]
       properties:
         task_id: { type: integer }
         entries:
@@ -953,6 +1035,22 @@ components:
                 properties:
                   provider: { type: string }
                   model: { type: string }
+                  cost: { $ref: "#/components/schemas/UsageCost" }
+                  rates:
+                    nullable: true
+                    description: Price applied to the most recent session of the model.
+                    allOf:
+                      - $ref: "#/components/schemas/PriceRates"
+                      - type: object
+                        properties:
+                          valid_from: { type: string, format: date }
+                          source: { type: string, enum: [litellm, manual] }
+        cost:
+          allOf:
+            - $ref: "#/components/schemas/UsageCost"
+            - type: object
+              properties:
+                pricing_url: { type: string, format: uri }
 
     User:
       type: object

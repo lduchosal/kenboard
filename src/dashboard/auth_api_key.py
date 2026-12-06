@@ -24,6 +24,8 @@ log = get_logger("auth")
 ADMIN_ONLY_PREFIXES: tuple[tuple[str, frozenset[str] | None], ...] = (
     ("/api/v1/keys", None),
     ("/api/v1/users", None),
+    # Model price table (#1261): board-wide, edited from /admin/prices.
+    ("/api/v1/prices", None),
     # ``/api/v1/categories`` and ``/api/v1/projects`` used to be entirely
     # admin-only for cookie sessions. Since #197 they accept non-admin
     # sessions: the route handlers filter by ``user_category_scopes`` and

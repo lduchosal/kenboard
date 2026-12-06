@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+
+{% block body %}
+{% include "partials/header.html" %}
+
+{% set rate_cols = [
+  ("input_per_mtok", "Entr&eacute;e"),
+  ("output_per_mtok", "Sortie"),
+  ("cache_read_per_mtok", "Cache lu"),
+  ("cache_write_per_mtok", "Cache &eacute;crit 5 min"),
+  ("cache_write_1h_per_mtok", "Cache &eacute;crit 1 h"),
+] %}
+{% macro rate(v) %}{{ '%g' % v if v is not none else '—' }}{% endmacro %}
+
+<div class="section" style="padding-top:0">
+  <div class="section-title"><span>Prix des mod&egrave;les LLM</span></div>
+  <p style="font-size:12px;color:var(--dimmed);margin:0 0 12px">
+    USD par million de tokens, appliqu&eacute;s &agrave; l'usage des t&acirc;ches au moment de l'affichage
+    (tarif en vigueur le jour de la session). Import&eacute;s par <code>kenboard prices sync</code>
+    (LiteLLM, communautaire) ; un prix manuel l'emporte. Co&ucirc;t API &eacute;quivalent : sous abonnement,
+    ce n'est pas une d&eacute;pense r&eacute;elle. V&eacute;rifier : <a href="{{ pricing_url }}" target="_blank" rel="noopener noreferrer">tarifs Anthropic</a>.
+  </p>
+
+  <h3 style="font-size:13px;margin:16px 0 6px">Mod&egrave;les utilis&eacute;s</h3>
+  <table class="users-table" style="width:100%;border-collapse:collapse;font-size:12px">
+    <thead>
+      <tr style="border-bottom:1px solid var(--border);text-align:left">
+        <th style="padding:6px">Mod&egrave;le</th>
+        <th style="padding:6px;text-align:right">Tokens</th>
+        {% for _, label in rate_cols %}<th style="padding:6px;text-align:right">{{ label | safe }}</th>{% endfor %}
+        <th style="padding:6px">Source</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for u in used_models %}
+      <tr style="border-bottom:1px solid var(--border)">
+        <td style="padding:6px">{{ u.provider }}/{{ u.model }}</td>
+        <td style="padding:6px;text-align:right">{{ u.tokens_label }}</td>
+        {% if u.price %}
+          {% for col, _ in rate_cols %}<td style="padding:6px;text-align:right">{{ rate(u.price[col]) }}</td>{% endfor %}
+          <td style="padding:6px;font-size:11px;color:var(--dimmed)">{{ u.price.source }} depuis {{ u.price.valid_from }}</td>
+        {% else %}
+          <td colspan="{{ rate_cols | length }}" style="padding:6px;color:var(--red)">aucun prix : le co&ucirc;t de ce mod&egrave;le n'est pas compt&eacute;</td>
+          <td style="padding:6px"><button type="button" class="btn-edit" onclick="prefillPrice('{{ u.provider | jsesc }}','{{ u.model | jsesc }}')">Saisir</button></td>
+        {% endif %}
+      </tr>
+      {% else %}
+      <tr><td colspan="8" style="padding:6px;color:var(--dimmed)">Aucun usage LLM enregistr&eacute;.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h3 style="font-size:13px;margin:20px 0 6px">Prix manuel</h3>
+  <form id="price-form" onsubmit="event.preventDefault();savePrice()" style="display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;font-size:12px">
+    <label>Fournisseur<br><input id="p-provider" required value="anthropic" style="width:100px"></label>
+    <label>Mod&egrave;le<br><input id="p-model" required style="width:200px"></label>
+    <label>Valable d&egrave;s<br><input id="p-valid-from" type="date" required value="{{ today }}"></label>
+    {% for col, label in rate_cols %}
+    <label>{{ label | safe }}<br><input id="p-{{ col }}" type="number" min="0" step="0.000001" style="width:90px"></label>
+    {% endfor %}
+    <button type="submit" class="btn btn-save">Enregistrer</button>
+  </form>
+
+  <h3 style="font-size:13px;margin:20px 0 6px">Historique</h3>
+  <table class="users-table" style="width:100%;border-collapse:collapse;font-size:12px">
+    <thead>
+      <tr style="border-bottom:1px solid var(--border);text-align:left">
+        <th style="padding:6px">Mod&egrave;le</th>
+        <th style="padding:6px">D&egrave;s</th>
+        {% for _, label in rate_cols %}<th style="padding:6px;text-align:right">{{ label | safe }}</th>{% endfor %}
+        <th style="padding:6px">Source</th>
+        <th style="padding:6px"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in prices %}
+      <tr style="border-bottom:1px solid var(--border)">
+        <td style="padding:6px">{{ p.provider }}/{{ p.model }}</td>
+        <td style="padding:6px">{{ p.valid_from }}</td>
+        {% for col, _ in rate_cols %}<td style="padding:6px;text-align:right">{{ rate(p[col]) }}</td>{% endfor %}
+        <td style="padding:6px;font-size:11px;color:var(--dimmed)" title="{{ p.created_by }} {{ p.created_at }}">{{ p.source }}</td>
+        <td style="padding:6px"><button type="button" class="btn-edit" onclick="prepareDeletePrice(this, {{ p.id }})">Supprimer</button></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="9" style="padding:6px;color:var(--dimmed)">Table vide : lancer <code>kenboard prices sync</code>.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const RATE_COLS = {{ rate_cols | map(attribute=0) | list | tojson }};
+
+function prefillPrice(provider, model) {
+  document.getElementById('p-provider').value = provider;
+  document.getElementById('p-model').value = model;
+  document.getElementById('p-model').focus();
+}
+
+async function savePrice() {
+  const body = {
+    provider: document.getElementById('p-provider').value.trim(),
+    model: document.getElementById('p-model').value.trim(),
+    valid_from: document.getElementById('p-valid-from').value,
+  };
+  for (const col of RATE_COLS) {
+    const v = document.getElementById('p-' + col).value;
+    if (v !== '') body[col] = v;
+  }
+  try {
+    await apiCall('/api/v1/prices', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    location.reload();
+  } catch (e) { /* popup shown */ }
+}
+
+let _priceDeleteId = null;
+
+function prepareDeletePrice(btn, id) {
+  _priceDeleteId = id;
+  confirmDelete(btn, deletePrice);
+}
+
+async function deletePrice() {
+  if (!_priceDeleteId) return;
+  try {
+    await apiCall('/api/v1/prices/' + _priceDeleteId, { method: 'DELETE' });
+    location.reload();
+  } catch (e) { /* popup shown */ }
+}
+</script>
+{% endblock %}

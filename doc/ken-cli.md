@@ -25,7 +25,7 @@ ken move     ID --to STATUS                                 # raccourci status
 ken done     ID                                             # raccourci `update ID --status done`
 ken sync     [--json]                                       # mirror les tasks dans sync_dir
 ken usage push [--from claude-code|json] [--task ID] [--session S|--transcript F] [--whole-session] [--dry-run]
-ken usage show ID [--json]                                  # tokens LLM consommes par la task (#1261)
+ken usage show ID [--json]                                  # tokens LLM et cout (tarif API) de la task (#1261)
 ken usage sweep [--since DAYS] [--dry-run]                  # rattrapage : toutes les sessions recentes du projet
 ken usage hook                                              # hook Claude Code SessionStart/Stop/SessionEnd (stdin JSON)
 ken usage install-hook [--scope auto|project|local|user] [--remove] [--check] [--dry-run]
@@ -320,7 +320,7 @@ ken usage push                           # pousser toutes les tasks de la sessio
 ken usage push --task 42 --whole-session # session sans `ken move` : tout compter pour #42
 ken usage push --transcript s.jsonl      # une autre session Claude Code
 my-harness-export | ken usage push --from json --task 42   # tout autre harnais
-ken usage show 42                        # tokens par modele + total (pas de prix)
+ken usage show 42                        # tokens et cout par modele + total (tarif API, kenboard prices)
 ```
 
 `--from json` lit sur stdin un corps `{"entries": [...]}` (ou la liste

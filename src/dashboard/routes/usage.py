@@ -1,11 +1,13 @@
 """LLM token usage API routes (ken #1261).
 
 ``PUT /api/v1/tasks/<id>/usage`` receives the cumulative counters a harness collector
-computed for one or more sessions; ``GET`` returns the stored rows plus totals. The
+computed for one or more sessions; ``GET`` returns the stored rows plus totals, and
+their cost at the model price table (:mod:`dashboard.pricing`, computed on read). The
 server is harness-agnostic: it validates the normalised contract
 (:mod:`dashboard.models.usage`) and stores raw tokens, never prices.
 """
 
+from collections.abc import Mapping
 from contextlib import suppress
 from typing import Any
 
@@ -18,6 +20,13 @@ from dashboard import db
 from dashboard.auth_scopes import current_user_can_project
 from dashboard.db import Queries
 from dashboard.models.usage import COUNTER_FIELDS, TaskUsage, UsagePush, raw_json
+from dashboard.pricing import (
+    ANTHROPIC_PRICING_URL,
+    PRICE_FIELDS,
+    Cost,
+    PriceBook,
+    usage_day,
+)
 
 bp = Blueprint("usage", __name__, url_prefix="/api/v1/tasks")
 
@@ -39,28 +48,48 @@ def _sum(rows: list[dict[str, Any]]) -> dict[str, int]:
     return {field: sum(int(r[field]) for r in rows) for field in COUNTER_FIELDS}
 
 
-def _by_model(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Group the counters per (provider, model): what a price table applies to."""
+def _rates(price: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The price row a cost was computed with, JSON-ready (``None`` if no price)."""
+    if price is None:
+        return None
+    rates = {f: None if price[f] is None else float(price[f]) for f in PRICE_FIELDS}
+    return rates | {"valid_from": str(price["valid_from"]), "source": price["source"]}
+
+
+def _by_model(rows: list[dict[str, Any]], book: PriceBook) -> list[dict[str, Any]]:
+    """Group the counters and the cost per (provider, model): one line per price."""
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for row in rows:
         groups.setdefault((row["provider"], row["model"]), []).append(row)
-    return [
-        {"provider": provider, "model": model} | _sum(group)
-        for (provider, model), group in sorted(groups.items())
-    ]
+    result = []
+    for (provider, model), group in sorted(groups.items()):
+        cost = Cost()
+        for row in group:
+            cost.add(row, book)
+        latest = max(group, key=usage_day)
+        price = book.price_for(provider, model, usage_day(latest))
+        result.append(
+            {"provider": provider, "model": model}
+            | _sum(group)
+            | {"cost": cost.as_json(), "rates": _rates(price)}
+        )
+    return result
 
 
 def _usage_body(conn: Connection, queries: Queries, task_id: int) -> dict[str, Any]:
-    """Build the GET/PUT response: stored rows, totals and per-model totals."""
-    rows = [
-        TaskUsage(**row).model_dump(mode="json")
-        for row in queries.usage_get_for_task(conn, task_id=task_id)
-    ]
+    """Build the GET/PUT response: stored rows, totals, per-model totals and costs."""
+    stored = list(queries.usage_get_for_task(conn, task_id=task_id))
+    book = PriceBook(queries.price_get_all(conn)) if stored else PriceBook([])
+    cost = Cost()
+    for row in stored:
+        cost.add(row, book)
+    rows = [TaskUsage(**row).model_dump(mode="json") for row in stored]
     return {
         "task_id": task_id,
         "entries": rows,
         "totals": _sum(rows),
-        "by_model": _by_model(rows),
+        "by_model": _by_model(stored, book),
+        "cost": cost.as_json() | {"pricing_url": ANTHROPIC_PRICING_URL},
     }
 
 

@@ -4,7 +4,7 @@ Split out of ``routes/pages.py`` (ken #806); the routes register on the same ``p
 blueprint, imported for side effects by ``app._register_blueprints``.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
 from flask import render_template
 from flask.typing import ResponseReturnValue
@@ -13,6 +13,7 @@ from flask_login import login_required
 from dashboard import db
 from dashboard.auth_user import admin_required
 from dashboard.branding import page_title
+from dashboard.pricing import ANTHROPIC_PRICING_URL, PriceBook, fmt_tokens
 from dashboard.routes.pages import _build_context, bp
 
 
@@ -108,3 +109,38 @@ def admin_board() -> ResponseReturnValue:
     ctx["all_categories"] = categories
     ctx["all_projects"] = all_projects
     return render_template("admin_board.html", **ctx)
+
+
+@bp.route("/admin/prices", methods=["GET"])
+@login_required
+def admin_prices() -> ResponseReturnValue:
+    """Serve the model price table admin page (#1261).
+
+    The models that have usage with the price in force today (unpriced ones flagged), a
+    manual-price form and the full price history.
+    """
+    admin_required()
+    conn = db.get_connection()
+    queries = db.load_queries()
+    try:
+        categories = list(queries.cat_get_all(conn))
+        all_projects = list(queries.proj_get_all(conn))
+        users = list(queries.usr_get_all(conn))
+        prices = list(queries.price_get_all(conn))
+        used = list(queries.usage_models(conn))
+    finally:
+        conn.close()
+
+    today = date.today()  # noqa: DTZ011
+    book = PriceBook(prices)
+    for u in used:
+        u["tokens_label"] = fmt_tokens(int(u["tokens"] or 0))
+        u["price"] = book.price_for(u["provider"], u["model"], today)
+
+    ctx = _build_context(categories, all_projects, users, prefix="/")
+    ctx["title"] = page_title("Prix LLM")
+    ctx["used_models"] = used
+    ctx["prices"] = prices
+    ctx["today"] = today.isoformat()
+    ctx["pricing_url"] = ANTHROPIC_PRICING_URL
+    return render_template("admin_prices.html", **ctx)

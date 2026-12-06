@@ -327,3 +327,202 @@ class TestUsageWithApiKey:
 
     def test_no_token_401(self, enforced_client, board):
         assert _put(enforced_client, board["proj-u"], [_entry()]).status_code == 401
+
+
+# -- Cost (model price table) ---------------------------------------------------------
+
+
+def _opus_price(db, queries, valid_from="2000-01-01", source="litellm", **rates):
+    """Opus 5.5 list prices, USD per million tokens."""
+    queries.price_upsert(
+        db,
+        provider="anthropic",
+        model="claude-opus-5-5",
+        valid_from=valid_from,
+        input_per_mtok=rates.get("input", 4),
+        output_per_mtok=rates.get("output", 20),
+        cache_read_per_mtok=rates.get("cache_read", "0.2"),
+        cache_write_per_mtok=rates.get("cache_write", 5),
+        cache_write_1h_per_mtok=rates.get("cache_write_1h", 8),
+        source=source,
+        created_by="test",
+    )
+
+
+def _million(**overrides):
+    """An entry with one million tokens in every bucket, half the writes 1h."""
+    return _entry(
+        input_tokens=10**6,
+        output_tokens=10**6,
+        reasoning_tokens=0,
+        cache_read_tokens=10**6,
+        cache_write_tokens=2 * 10**6,
+        cache_write_1h_tokens=10**6,
+        **overrides,
+    )
+
+
+class TestCacheWrite1h:
+    def test_subset_of_cache_write(self):
+        data = _entry(cache_write_tokens=5, cache_write_1h_tokens=6)
+        with pytest.raises(ValidationError, match="subset of cache_write_tokens"):
+            UsageEntry(**data)
+
+    def test_stored_and_summed(self, client, board):
+        task = board["proj-u"]
+        _put(client, task, [_entry(cache_write_1h_tokens=79000)])
+        body = client.get(f"/api/v1/tasks/{task}/usage").get_json()
+        assert body["entries"][0]["cache_write_1h_tokens"] == 79000
+        assert body["totals"]["cache_write_1h_tokens"] == 79000
+
+
+class TestUsageCost:
+    def test_priced(self, client, db, queries, board):
+        _opus_price(db, queries)
+        task = board["proj-u"]
+        _put(client, task, [_million()])
+        body = client.get(f"/api/v1/tasks/{task}/usage").get_json()
+        # 4 + 20 + 0.2 + 5 (5 min) + 8 (1 h)
+        assert body["cost"]["usd"] == pytest.approx(37.2)
+        assert body["cost"]["complete"] is True
+        assert body["cost"]["pricing_url"].startswith("https://")
+        (opus,) = body["by_model"]
+        assert opus["cost"]["usd"] == pytest.approx(37.2)
+        assert opus["rates"]["cache_write_1h_per_mtok"] == 8
+        assert opus["rates"]["valid_from"] == "2000-01-01"
+
+    def test_price_of_the_session_day(self, client, db, queries, board):
+        _opus_price(db, queries, output=25)
+        _opus_price(db, queries, valid_from="2026-12-01", output=20)
+        task = board["proj-u"]
+        only_output = {
+            "input_tokens": 0,
+            "cache_read_tokens": 0,
+            "cache_write_tokens": 0,
+            "cache_write_1h_tokens": 0,
+        }
+        _put(
+            client,
+            task,
+            [
+                _million(session_id="old", started_at="2026-11-28T10:00:00Z")
+                | only_output,
+                _million(
+                    session_id="new",
+                    started_at="2026-12-02T10:00:00Z",
+                    ended_at="2026-12-02T11:00:00Z",
+                )
+                | only_output,
+            ],
+        )
+        body = client.get(f"/api/v1/tasks/{task}/usage").get_json()
+        assert body["cost"]["usd"] == pytest.approx(45)
+        assert body["by_model"][0]["rates"]["output_per_mtok"] == 20  # latest session
+
+    def test_unpriced_model(self, client, db, queries, board):
+        _opus_price(db, queries)
+        task = board["proj-u"]
+        _put(client, task, [_million(), _entry(model="mystery")])
+        body = client.get(f"/api/v1/tasks/{task}/usage").get_json()
+        assert body["cost"]["complete"] is False
+        assert body["cost"]["unpriced_models"] == ["anthropic/mystery"]
+        mystery = next(m for m in body["by_model"] if m["model"] == "mystery")
+        assert (mystery["cost"]["usd"], mystery["rates"]) == (None, None)
+
+    def test_empty_table_no_cost(self, client, board):
+        body = client.get(f"/api/v1/tasks/{board['proj-u']}/usage").get_json()
+        assert body["cost"]["usd"] is None
+
+
+class TestCostBadge:
+    def test_category_page(self, client, db, queries, board):
+        _opus_price(db, queries)
+        _put(client, board["proj-u"], [_million()])
+        html = client.get("/cat/cat-u.html").get_data(as_text=True)
+        assert 'class="task-cost"' in html
+        assert "≈ $37.20" in html
+        assert "coût API équivalent" in html
+
+    def test_index_doing_and_unpriced(self, client, board):
+        _put(client, board["proj-u"], [_entry(model="mystery")])
+        html = client.get("/").get_data(as_text=True)
+        assert "110.6k tok" in html  # no price: tokens only
+        assert "sans prix : mystery" in html
+
+    def test_no_badge_without_usage(self, client, board):
+        html = client.get("/cat/cat-u.html").get_data(as_text=True)
+        assert 'class="task-cost"' not in html
+
+
+# -- Price table API and admin page ------------------------------------------------------
+
+
+def _manual(**overrides):
+    body = {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "valid_from": "2026-12-01",
+        "input_per_mtok": "4",
+        "output_per_mtok": "20",
+    }
+    body.update(overrides)
+    return body
+
+
+class TestPricesApi:
+    def test_create_list_delete(self, client, db, board):
+        _put(client, board["proj-u"], [_entry()])
+        r = client.post("/api/v1/prices", json=_manual())
+        assert r.status_code == 201
+        listing = client.get("/api/v1/prices").get_json()
+        (row,) = listing["prices"]
+        assert (row["source"], row["output_per_mtok"]) == ("manual", 20.0)
+        assert row["cache_write_1h_per_mtok"] is None
+        assert listing["used"][0]["model"] == "claude-opus-5-5"
+        assert client.delete(f"/api/v1/prices/{row['id']}").status_code == 200
+        assert client.get("/api/v1/prices").get_json()["prices"] == []
+
+    def test_same_day_replaces(self, client):
+        client.post("/api/v1/prices", json=_manual())
+        client.post("/api/v1/prices", json=_manual(output_per_mtok="15"))
+        (row,) = client.get("/api/v1/prices").get_json()["prices"]
+        assert row["output_per_mtok"] == 15.0
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            {"input_per_mtok": None, "output_per_mtok": None},
+            {"output_per_mtok": "-1"},
+            {"model": "a/b"},
+            {"model": "<x>"},
+            {"valid_from": "demain"},
+            {"surprise": 1},
+        ],
+    )
+    def test_invalid_422(self, client, bad):
+        assert client.post("/api/v1/prices", json=_manual(**bad)).status_code == 422
+
+    def test_delete_unknown_404(self, client):
+        assert client.delete("/api/v1/prices/999999").status_code == 404
+
+    def test_admin_only(self, enforced_client, board, make_key):
+        headers = make_key("proj-u", "write")
+        assert enforced_client.get("/api/v1/prices", headers=headers).status_code == 403
+        r = enforced_client.post("/api/v1/prices", json=_manual(), headers=headers)
+        assert r.status_code == 403
+
+
+class TestAdminPricesPage:
+    def test_page(self, client, db, queries, board):
+        _opus_price(db, queries)
+        _put(client, board["proj-u"], [_entry(), _entry(model="mystery")])
+        html = client.get("/admin/prices").get_data(as_text=True)
+        assert "anthropic/claude-opus-5-5" in html
+        assert "litellm depuis 2000-01-01" in html
+        assert "aucun prix" in html  # mystery
+        assert "prefillPrice('anthropic','mystery')" in html
+
+    def test_empty(self, client):
+        html = client.get("/admin/prices").get_data(as_text=True)
+        assert "Aucun usage LLM" in html
+        assert "kenboard prices sync" in html

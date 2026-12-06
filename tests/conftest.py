@@ -140,6 +140,17 @@ def _backfill_legacy_columns(cur: pymysql.cursors.Cursor) -> None:
     )
     if cur.fetchone()[0] == 0:
         cur.execute("ALTER TABLE tasks ADD COLUMN attachement MEDIUMTEXT NULL")
+    cur.execute(
+        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS "
+        "WHERE TABLE_SCHEMA = DATABASE() "
+        "AND TABLE_NAME = 'task_usage' "
+        "AND COLUMN_NAME = 'cache_write_1h_tokens'"
+    )
+    if cur.fetchone()[0] == 0:  # migration 0026 (#1261)
+        cur.execute(
+            "ALTER TABLE task_usage ADD COLUMN cache_write_1h_tokens "
+            "BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER cache_write_tokens"
+        )
 
 
 def _get_test_connection() -> pymysql.Connection:
@@ -245,6 +256,7 @@ def db():
     cur.execute("DELETE FROM activities")
     cur.execute("DELETE FROM task_wiki_classifications")
     cur.execute("DELETE FROM task_usage")
+    cur.execute("DELETE FROM model_prices")
     cur.execute("DELETE FROM email_verification_tokens")
     cur.execute("DELETE FROM password_reset_tokens")
     cur.execute("DELETE FROM burndown_snapshots")
@@ -263,6 +275,7 @@ def db():
     cur.execute("DELETE FROM activities")
     cur.execute("DELETE FROM task_wiki_classifications")
     cur.execute("DELETE FROM task_usage")
+    cur.execute("DELETE FROM model_prices")
     cur.execute("DELETE FROM email_verification_tokens")
     cur.execute("DELETE FROM password_reset_tokens")
     cur.execute("DELETE FROM burndown_snapshots")

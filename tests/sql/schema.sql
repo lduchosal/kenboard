@@ -178,6 +178,7 @@ CREATE TABLE IF NOT EXISTS task_usage (
     reasoning_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
     cache_read_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
     cache_write_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    cache_write_1h_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
     started_at DATETIME NULL,
     ended_at DATETIME NULL,
     raw TEXT NULL,
@@ -192,4 +193,21 @@ CREATE TABLE IF NOT EXISTS schema_probe (
     id VARCHAR(16) NOT NULL PRIMARY KEY,
     note VARCHAR(255) NOT NULL DEFAULT '',
     applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- model_prices — migration 0027 (#1261, price table applied at display time).
+CREATE TABLE IF NOT EXISTS model_prices (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    provider VARCHAR(32) NOT NULL,
+    model VARCHAR(128) NOT NULL,
+    valid_from DATE NOT NULL,
+    input_per_mtok DECIMAL(14,6) NULL,
+    output_per_mtok DECIMAL(14,6) NULL,
+    cache_read_per_mtok DECIMAL(14,6) NULL,
+    cache_write_per_mtok DECIMAL(14,6) NULL,
+    cache_write_1h_per_mtok DECIMAL(14,6) NULL,
+    source VARCHAR(16) NOT NULL,
+    created_by VARCHAR(100) NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_model_prices (provider, model, valid_from)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

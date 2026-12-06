@@ -30,7 +30,7 @@ from dashboard.ken import (
 )
 from dashboard.ken.cli import cli
 from dashboard.ken.config import KenConfig
-from dashboard.ken.fmt import _format_columns
+from dashboard.ken.fmt import _format_columns, cost_label
 from dashboard.ken.http import _request
 
 _USAGE_COLUMNS = [
@@ -41,6 +41,7 @@ _USAGE_COLUMNS = [
     ("REASONING", "reasoning_tokens"),
     ("CACHE_READ", "cache_read_tokens"),
     ("CACHE_WRITE", "cache_write_tokens"),
+    ("COST", "cost_label"),
 ]
 
 
@@ -182,10 +183,18 @@ def show(ctx: click.Context, task_id: int, *, json_mode: bool) -> None:
     if not body["entries"]:
         click.echo(f"No usage recorded for #{task_id}.")
         return
-    rows = [*body["by_model"], {"model": "TOTAL", **body["totals"]}]
+    total = {"model": "TOTAL", **body["totals"], "cost": body.get("cost")}
+    rows = [
+        {**r, "cost_label": cost_label(r.get("cost"))}
+        for r in (*body["by_model"], total)
+    ]
     click.echo(_format_columns(rows, _USAGE_COLUMNS))
     sessions = {(e["harness"], e["session_id"]) for e in body["entries"]}
-    click.echo(f"({len(sessions)} session(s); raw tokens — prices are not applied)")
+    note = f"{len(sessions)} session(s); cost = API list price, not a subscription bill"
+    unpriced = (body.get("cost") or {}).get("unpriced_models") or []
+    if unpriced:
+        note += f"; no price: {', '.join(unpriced)}"
+    click.echo(f"({note})")
 
 
 @usage.command()

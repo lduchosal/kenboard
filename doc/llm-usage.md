@@ -23,8 +23,9 @@ Une ligne par **(task, harnais, session, modèle)** dans `task_usage`
   idempotent — c'est ce qui permet de pousser souvent sans risque.
 - Les lignes non mentionnées dans un push sont conservées : un push ne
   porte que ses sessions.
-- **Aucun prix** n'est stocké. Les tarifs changent ; les tokens non. Le
-  lecteur applique sa table de prix sur `by_model` au moment d'afficher.
+- **Aucun prix** n'est stocké avec les tokens. Les tarifs changent ; les
+  tokens non. Le serveur valorise l'usage **à la lecture**, avec sa table
+  de prix (`model_prices`, § [Coût](#coût)).
 
 ## Le payload
 
@@ -47,6 +48,7 @@ task (une clé API par projet suffit). Schéma machine :
       "reasoning_tokens": 41000,
       "cache_read_tokens": 87439906,
       "cache_write_tokens": 394946,
+      "cache_write_1h_tokens": 394946,
       "started_at": "2026-11-28T17:50:13Z",
       "ended_at": "2026-11-28T19:02:44Z",
       "raw": {"…": "usage d'origine, optionnel"}
@@ -82,17 +84,19 @@ tout ce que le modèle a lu et produit.**
 | `input_tokens` | Entrée **non** cachée, facturée plein tarif |
 | `cache_read_tokens` | Entrée relue depuis le cache |
 | `cache_write_tokens` | Entrée écrite dans le cache (toutes durées confondues) |
+| `cache_write_1h_tokens` | Part de `cache_write_tokens` écrite avec un TTL d'**1 heure** (sous-ensemble — le serveur refuse `1h > cache_write`). Optionnel, 0 par défaut. Anthropic facture l'écriture 1 h 2× le prix d'entrée contre 1,25× pour 5 min ; Claude Code écrit tout son cache en 1 h |
 | `output_tokens` | Toute la sortie, **réflexion comprise** |
 | `reasoning_tokens` | Part de `output_tokens` consacrée à la réflexion (sous-ensemble — le serveur refuse `reasoning > output`) |
 
 Total consommé = `input + cache_read + cache_write + output`.
-`reasoning_tokens` est un détail de `output_tokens`, jamais à ajouter.
+`reasoning_tokens` est un détail de `output_tokens`, `cache_write_1h_tokens`
+un détail de `cache_write_tokens` : jamais à ajouter.
 
 C'est l'adaptateur qui convertit la sémantique de son fournisseur :
 
 | Fournisseur | Conversion |
 |---|---|
-| Anthropic (`usage`) | Directe : `input_tokens` exclut déjà le cache ; `cache_creation_input_tokens` → `cache_write_tokens` ; `output_tokens_details.thinking_tokens` → `reasoning_tokens` (déjà inclus dans `output_tokens`) |
+| Anthropic (`usage`) | Directe : `input_tokens` exclut déjà le cache ; `cache_creation_input_tokens` → `cache_write_tokens`, dont `cache_creation.ephemeral_1h_input_tokens` → `cache_write_1h_tokens` ; `output_tokens_details.thinking_tokens` → `reasoning_tokens` (déjà inclus dans `output_tokens`) |
 | OpenAI | `prompt_tokens` **inclut** `prompt_tokens_details.cached_tokens` → `input = prompt − cached`, `cache_read = cached`, `cache_write = 0` ; `completion_tokens` inclut `reasoning_tokens` → copie directe |
 | Gemini | `thoughtsTokenCount` est compté **à part** de `candidatesTokenCount` → `output = candidates + thoughts`, `reasoning = thoughts` ; `cachedContentTokenCount` est inclus dans `promptTokenCount` → soustraire |
 
@@ -177,3 +181,80 @@ point commun à tous les harnais est qu'ils pilotent le board **via
 (`entries`, sans `raw`), les totaux de la task (`totals`) et les totaux
 par `(provider, model)` (`by_model`) — la granularité à laquelle
 s'applique une table de prix.
+
+Chaque ligne de `by_model` porte aussi son coût (`cost`) et le tarif
+appliqué à sa session la plus récente (`rates`, `null` sans prix), et la
+réponse un coût total (`cost`) :
+
+```json
+"cost": {
+  "usd": 18.83,
+  "complete": true,
+  "unpriced_models": [],
+  "pricing_url": "https://platform.claude.com/docs/about-claude/pricing"
+}
+```
+
+`ken usage show <id>` affiche ces valeurs (colonne `COST`).
+
+## Coût
+
+Le coût est le **tarif public API** (USD) appliqué aux tokens : sous un
+abonnement (Claude Pro/Max…), c'est un *coût API équivalent*, pas une
+dépense. Il sert à comparer les tasks entre elles.
+
+**Table de prix.** `model_prices` (migration 0027) : par `(provider,
+model, valid_from)`, le prix par million de tokens de chaque bucket
+(entrée, sortie, cache lu, cache écrit 5 min, cache écrit 1 h). `NULL` =
+inconnu.
+
+- **Valorisation au jour de la session** : chaque ligne d'usage prend le
+  prix en vigueur à la date de `started_at` (à défaut `updated_at`). Un
+  changement de tarif ne réécrit pas le coût des tasks passées.
+- **Pas de faux zéro** : un modèle sans prix, ou des tokens dans un
+  bucket dont le prix est inconnu, laissent la ligne *non valorisée*. Le
+  total s'affiche alors `≥ $X` (minimum connu) et liste les modèles sans
+  prix ; sans aucun prix, la carte montre les tokens (`40.5M tok`).
+- **Formule** : `input × p_in + output × p_out + cache_read × p_cr +
+  (cache_write − cache_write_1h) × p_cw + cache_write_1h × p_cw1h`, par
+  million. La réflexion est déjà dans la sortie.
+- **Limites** : les tarifs par paliers (contexte > 200k, batch, résidence
+  des données) ne sont pas appliqués — c'est le prix de liste.
+
+**Remplir la table.**
+
+```sh
+kenboard prices sync --dry-run   # ce qui changerait
+kenboard prices sync             # importe la carte de prix LiteLLM
+kenboard prices show             # modèles utilisés et prix appliqué aujourd'hui
+```
+
+`sync` télécharge `model_prices_and_context_window.json` de
+[BerriAI/litellm](https://github.com/BerriAI/litellm) (communautaire,
+USD par token) pour les fournisseurs présents dans `task_usage` (ou
+`--provider`), et :
+
+- un modèle jamais tarifé reçoit une ligne valable depuis 2000-01-01 :
+  tout son historique est valorisé ;
+- un prix qui change reçoit une nouvelle ligne valable **à partir
+  d'aujourd'hui** ;
+- un modèle dont la dernière ligne est **manuelle** est laissé tel quel :
+  le prix saisi par un admin l'emporte (le supprimer rend la main à
+  `sync`) ;
+- les modèles utilisés que ni la carte ni la table ne tarifent sont
+  signalés (`WARNING no price`).
+
+Hôte sans accès sortant : `--file <map.json>`. En production, `sync`
+tourne avec la mise à jour automatique (`service kenboard update`, qui
+ouvre déjà l'accès sortant pour PyPI).
+
+**Saisie manuelle.** Page `/admin/prices` (admins) : modèles utilisés
+avec le prix appliqué (les non tarifés en rouge, bouton *Saisir*),
+formulaire de prix manuel, historique. API : `GET/POST /api/v1/prices`,
+`DELETE /api/v1/prices/<id>` (admin uniquement). LiteLLM est tenu par
+une communauté et peut être en retard : vérifier sur la
+[page de tarifs Anthropic](https://platform.claude.com/docs/about-claude/pricing).
+
+**Affichage.** Badge sur la carte (`≈ $18.83`, infobulle : tokens,
+appels, modèles sans prix) et section *Usage LLM* dans la vue plein
+écran de la tâche (tokens et coût par modèle).

@@ -366,14 +366,33 @@ harnais via `PUT /api/v1/tasks/:id/usage`. Cf.
 | provider | VARCHAR(32) | `anthropic`, `openai`, ... |
 | model | VARCHAR(128) | Identifiant du modele |
 | calls | INT UNSIGNED | Nombre d'appels API |
-| input_tokens, output_tokens, reasoning_tokens, cache_read_tokens, cache_write_tokens | BIGINT UNSIGNED | Compteurs cumules, buckets disjoints (`reasoning` ⊂ `output`) |
+| input_tokens, output_tokens, reasoning_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens | BIGINT UNSIGNED | Compteurs cumules, buckets disjoints (`reasoning` ⊂ `output`, `cache_write_1h` ⊂ `cache_write`, migration 0026) |
 | started_at, ended_at | DATETIME | Fenetre de la session (UTC, nullable) |
 | raw | TEXT | Usage d'origine du fournisseur (audit, nullable) |
 | reported_by | VARCHAR(100) | Principal qui a pousse |
 | updated_at | DATETIME | Auto on update |
 | UNIQUE | (task_id, harness, session_id, model) | Upsert : un push remplace la ligne, idempotent |
 
-Aucun prix n'est stocke : les tarifs changent, les tokens non.
+Aucun prix n'est stocke avec les tokens : les tarifs changent, les tokens
+non. L'usage est valorise a la lecture (`dashboard.pricing`) avec
+`model_prices`.
+
+### model_prices
+
+Table de prix des modeles LLM (#1261, migration 0027), appliquee a
+`task_usage` a l'affichage : une ligne d'usage prend le prix en vigueur le
+jour de sa session. Remplie par `kenboard prices sync` (carte LiteLLM) ou
+par un admin (`/admin/prices`). Detail : [`llm-usage.md`](llm-usage.md#coût).
+
+| Colonne | Type | Description |
+|---------|------|-------------|
+| id | INT PK AUTO_INCREMENT | |
+| provider, model | VARCHAR(32), VARCHAR(128) | Meme identite que `task_usage` |
+| valid_from | DATE | Debut de validite (2000-01-01 = tout l'historique) |
+| input_per_mtok, output_per_mtok, cache_read_per_mtok, cache_write_per_mtok, cache_write_1h_per_mtok | DECIMAL(14,6) | USD par million de tokens ; NULL = inconnu (ligne non valorisee) |
+| source | VARCHAR(16) | `litellm` (sync) ou `manual` (admin, jamais ecrase par sync) |
+| created_by, created_at | | Trace |
+| UNIQUE | (provider, model, valid_from) | Un prix par jour de debut |
 
 ### password_reset_tokens / email_verification_tokens
 

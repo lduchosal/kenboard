@@ -10,7 +10,7 @@ PyPI as `kenboard`. Internal package name is still `dashboard`.
 Two console entry points (`pyproject.toml`):
 
 - `kenboard` → `dashboard.cli:cli` — admin commands (`serve`, `build`,
-  `migrate`, `migrate-test`, `set-password`)
+  `migrate`, `migrate-test`, `set-password`, `prices sync|show`)
 - `ken` → `dashboard.ken:cli` — task CLI used both interactively and by Claude
   to drive the board over the REST API
 
@@ -214,7 +214,11 @@ A push failure is a warning, never an error; `ken usage push --dry-run` /
 `ken usage show <id>` to inspect, `KEN_USAGE=off` to disable. `ken usage
 install-hook` adds hooks that push after every turn (`Stop`/`SessionEnd`) and
 run `ken usage sweep` daily (`SessionStart`, catch-up of the project's sessions);
-`--check` to verify. Contract and other harnesses: `doc/llm-usage.md`.
+`--check` to verify. The board values the tokens at read time with the
+`model_prices` table (`kenboard prices sync` imports LiteLLM's public map,
+`/admin/prices` for manual prices): cost badge on the cards, *Usage LLM*
+section in the fullscreen view. Contract, cost rules and other harnesses:
+`doc/llm-usage.md`.
 
 Do **not** mark a task `done` yourself; that's the user's call after review.
 

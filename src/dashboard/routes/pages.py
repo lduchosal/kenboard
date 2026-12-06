@@ -17,6 +17,7 @@ from dashboard.routes.charts import (
     _build_taskers_daily_chart,
 )
 from dashboard.routes.charts_pie import _build_tasks_per_board_pie
+from dashboard.routes.cost_badges import attach_cost_badges
 
 bp = Blueprint("pages", __name__)
 
@@ -140,6 +141,7 @@ def _attach_index_project_data(
     counts_rows = list(queries.task_counts_by_project(conn))
     counts = {r["project_id"]: r for r in counts_rows}
     doing_rows = list(queries.task_get_all_doing(conn))
+    attach_cost_badges(doing_rows, queries, conn, queries.usage_rows_doing(conn))
     doing_by_project: dict[str, list[dict[str, Any]]] = {}
     for t in doing_rows:
         doing_by_project.setdefault(t["project_id"], []).append(t)

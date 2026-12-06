@@ -889,6 +889,22 @@ body {
   margin-bottom: 4px;
   font-size: 13px;
 }
+/* LLM usage of the task (#1261), under the description. */
+.fullscreen-usage {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  font-size: 12px;
+}
+.fullscreen-usage .usage-title { font-weight: 600; margin-bottom: 6px; cursor: help; }
+.fullscreen-usage .usage-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.fullscreen-usage .usage-table th,
+.fullscreen-usage .usage-table td { padding: 2px 8px; text-align: right; white-space: nowrap; }
+.fullscreen-usage .usage-table th:first-child,
+.fullscreen-usage .usage-table td:first-child { text-align: left; }
+.fullscreen-usage .usage-table th { color: var(--dimmed); font-weight: 500; border-bottom: 1px solid var(--border); }
+.fullscreen-usage .usage-table tfoot td { font-weight: 600; border-top: 1px solid var(--border); }
+.fullscreen-usage .usage-note { margin-top: 6px; color: var(--dimmed); font-size: 11px; }
 .fullscreen-dates {
   margin: 0 0 20px 38px;
   font-size: 11px;
@@ -1177,6 +1193,17 @@ body {
   display: block;
 }
 .kanban-task.detail-mode .task-title-row .task-id { display: none; }
+/* LLM cost badge (#1261): inline next to the #id, then under the avatar in
+ * detail mode (the title-row copy is hidden there, like the #id). */
+.kanban-task .task-cost {
+  font-size: 10px;
+  color: var(--dimmed);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: help;
+}
+.kanban-task.detail-mode .task-title-row .task-cost { display: none; }
 .kanban-task .task-id-detail {
   font-size: 10px;
   color: var(--dimmed);

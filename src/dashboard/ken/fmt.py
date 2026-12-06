@@ -98,3 +98,15 @@ def _format_sync_markdown(task: dict[str, Any]) -> str:
         )
     )
     return "\n".join(lines)
+
+
+_CENT = 0.01
+
+
+def cost_label(cost: dict[str, Any] | None) -> str:
+    """``≈ $18.80`` / ``≥ $12.00`` (some model unpriced) / ``-`` (none priced)."""
+    if not cost or cost.get("usd") is None:
+        return "-"
+    usd = float(cost["usd"])
+    amount = "<$0.01" if usd < _CENT else f"${usd:,.2f}"
+    return f"{'≈' if cost.get('complete') else '≥'} {amount}"

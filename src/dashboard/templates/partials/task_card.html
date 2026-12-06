@@ -5,6 +5,7 @@
 {% set when_val = t.get("due_date") or t.get("when") %}
 {% set when_str = fmt_date(when_val | string) if when_val else "" %}
 {% set _task_href = task_href | default('', true) %}
+{% set cost_badge = t.get("cost_badge") %}
 {# NOSONAR Web:S6819: this card cannot be a real <button> because its detail
    mode exposes a nested ``.btn-edit`` <button>. HTML5 forbids interactive
    descendants inside <button> and browsers auto-close the outer button on
@@ -20,11 +21,13 @@
     <div class="task-id-detail">#{{ t.get('id', '') }}</div>
     <div class="task-avatar" style="background:{{ avatar_color }}" title="{{ who }}">{{ initials }}</div>
     {% if when_str %}<div class="task-when">{{ when_str }}</div>{% endif %}
+    {% if cost_badge %}<div class="task-cost" title="{{ cost_badge.title }}">{{ cost_badge.label }}</div>{% endif %}
   </div>
   <div class="task-body">
     <div class="task-title-row">
       <span class="task-drag-handle" title="Drag">&#x2630;</span>
       <span class="task-title">{{ t.title }}</span>
+      {% if cost_badge %}<span class="task-cost" title="{{ cost_badge.title }}">{{ cost_badge.label }}</span>{% endif %}
       <span class="task-id">#{{ t.get('id', '') }}</span>
     </div>
   </div>
