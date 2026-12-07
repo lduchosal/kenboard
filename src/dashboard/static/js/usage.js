@@ -29,7 +29,7 @@ export function fmtUsd(usd) {
 
 // ``{usd, complete}`` → ``≈ $18.80`` / ``≥ $12.00`` / ``—`` (no price at all).
 export function fmtCost(cost) {
-  if (!cost || cost.usd === null || cost.usd === undefined) return '—';
+  if (cost?.usd === null || cost?.usd === undefined) return '—';
   return `${cost.complete ? '≈' : '≥'} ${fmtUsd(cost.usd)}`;
 }
 

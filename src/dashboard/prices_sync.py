@@ -145,21 +145,32 @@ def litellm_prices(data: object, providers: Iterable[str]) -> dict[ModelKey, Pri
     if not isinstance(data, dict):
         return found
     for key, entry in data.items():
-        if not isinstance(entry, dict) or not isinstance(key, str):
+        priced = _litellm_entry(key, entry, wanted)
+        if priced is None:
             continue
-        provider = entry.get("litellm_provider")
-        if provider not in wanted or entry.get("mode") not in _CHAT_MODES:
-            continue
-        model = key.removeprefix(f"{provider}/")
-        if not _valid_model(model):
-            continue
-        prices = {col: _per_mtok(entry.get(src)) for col, src in _LITELLM_KEYS.items()}
-        if prices["input_per_mtok"] is None is prices["output_per_mtok"]:
-            continue
-        if (provider, model) in found and key != model:
+        model_key, prices = priced
+        if model_key in found and key != model_key[1]:
             continue  # a prefixed duplicate never replaces the bare key
-        found[(provider, model)] = prices
+        found[model_key] = prices
     return found
+
+
+def _litellm_entry(
+    key: object, entry: object, wanted: set[str]
+) -> tuple[ModelKey, Prices] | None:
+    """The (provider, model) and prices of one map entry; ``None`` if not kept."""
+    if not isinstance(entry, dict) or not isinstance(key, str):
+        return None
+    provider = entry.get("litellm_provider")
+    if provider not in wanted or entry.get("mode") not in _CHAT_MODES:
+        return None
+    model = key.removeprefix(f"{provider}/")
+    if not _valid_model(model):
+        return None
+    prices = {col: _per_mtok(entry.get(src)) for col, src in _LITELLM_KEYS.items()}
+    if prices["input_per_mtok"] is None is prices["output_per_mtok"]:
+        return None
+    return (provider, model), prices
 
 
 def _stored(row: Mapping[str, Any]) -> Prices:

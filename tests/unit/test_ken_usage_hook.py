@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import shlex
 import stat
 from pathlib import Path
 from unittest.mock import patch
@@ -274,7 +275,7 @@ class TestInstallHook:
         assert _ken(["install-hook"]).exit_code == 0
         settings = json.loads((project / ".claude" / "settings.local.json").read_text())
         assert settings["hooks"]["Stop"][0]["hooks"][0]["command"] == (
-            f"{exe} usage hook"
+            f"{shlex.quote(exe.as_posix())} usage hook"
         )
         r = _ken(["install-hook", "--scope", "project"])
         assert r.exit_code != 0
@@ -284,7 +285,8 @@ class TestInstallHook:
         assert _ken(["install-hook", "--scope", "user"]).exit_code == 0
         path = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "settings.json"
         command = json.loads(path.read_text())["hooks"]["Stop"][0]["hooks"][0]
-        assert command["command"] == f"{project}/.venv/bin/ken usage hook"
+        exe = (project / ".venv" / "bin" / "ken").as_posix()
+        assert command["command"] == f"{shlex.quote(exe)} usage hook"
 
     def test_remove(self, project):
         path = project / ".claude" / "settings.json"

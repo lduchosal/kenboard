@@ -75,11 +75,16 @@ def settings_path(scope: str, root: Path) -> Path:
 
 
 def hook_command(ken: Path, root: Path, scope: str) -> str:
-    """Shell command of the hook: project-relative when possible, else absolute."""
+    """Shell command of the hook: project-relative when possible, else absolute.
+
+    Claude Code runs hooks through a POSIX shell (Git Bash on Windows): the path is
+    written with ``/`` — ``C:/Users/…/ken.exe``, which bash runs as is — rather than
+    backslashes that ``shlex.quote`` would have to wrap in quotes.
+    """
     relative = _inside(ken, root) if scope != "user" else None
     if relative is not None:
         return f'"$CLAUDE_PROJECT_DIR"/{shlex.quote(relative.as_posix())} usage hook'
-    return f"{shlex.quote(str(ken))} usage hook"
+    return f"{shlex.quote(ken.as_posix())} usage hook"
 
 
 def load_settings(path: Path) -> dict[str, Any]:
