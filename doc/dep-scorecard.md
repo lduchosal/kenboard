@@ -2,11 +2,11 @@
 
 <!-- Généré par scripts/dep_scorecard.py depuis doc/dep-scorecard.csv — ne pas éditer (ken #1242). -->
 
-Snapshot **2026-12-06T08:21Z** — 36 paquets de `kenboard[prod,oidc]`, score médian **6.4**, 4 sous 5, 4 sans scorecard, 24 avec attestation PyPI.
+Snapshot **2026-12-07T23:05Z** — 36 paquets de `kenboard[prod,oidc]`, score médian **6.4**, 4 sous 5, 4 sans scorecard, 24 avec attestation PyPI.
 
 ## Divergences
 
-Snapshot 2026-12-06T08:21Z vs 2026-12-04T13:01Z :
+Snapshot 2026-12-07T23:05Z vs 2026-12-06T08:21Z :
 
 - aucune (versions mises à jour seulement)
 
@@ -28,7 +28,7 @@ Snapshot 2026-12-06T08:21Z vs 2026-12-04T13:01Z :
 | itsdangerous | 2.2.0 | 5.4 | 0 | 0 | 10 | 10 | no | 2026-11-30 | github.com/pallets/itsdangerous |
 | markdown | 3.11.4 | 5.5 | 10 | 7 | 10 | 0 | no | 2026-08-24 (deps.dev, ancien) | github.com/python-markdown/markdown |
 | gunicorn | 27.0.1 | 5.6 | 10 | 2 | 10 | 0 | no | 2026-08-24 (deps.dev, ancien) | github.com/benoitc/gunicorn |
-| jinja2 | 3.1.6 | 5.9 | 5 | 0 | 10 | 10 | yes | 2026-08-24 (deps.dev, ancien) | github.com/pallets/jinja |
+| jinja2 | 3.1.6 | 5.9 | 5 | 0 | 10 | 10 | yes | 2026-11-30 | github.com/pallets/jinja |
 | pip-system-certs | 5.3 | 5.9 | 10 | 1 |  | -1 | no | 2023-11-20 (ancien) | gitlab.com/alelec/pip-system-certs |
 | werkzeug | 3.1.9 | 6.0 | 10 | 0 | 10 | 0 | yes | 2026-08-24 (deps.dev, ancien) | github.com/pallets/werkzeug |
 | pycparser | 3.12 | 6.2 | 10 | 1 | 10 | -1 | no | 2026-11-30 | github.com/eliben/pycparser |
@@ -46,7 +46,7 @@ Snapshot 2026-12-06T08:21Z vs 2026-12-04T13:01Z :
 | argon2-cffi-bindings | 26.2.0 | 8.1 | 10 | 2 | 10 | -1 | yes | 2026-10-26 | github.com/hynek/argon2-cffi-bindings |
 | structlog | 26.1.0 | 8.1 | 10 | 2 | 10 | -1 | yes | 2026-11-23 | github.com/hynek/structlog |
 | cryptography | 51.0.1 | 8.5 | 10 | 10 | 10 | -1 | yes | 2026-11-23 | github.com/pyca/cryptography |
-| idna | 3.21 | 8.7 | 10 | 4 | 10 | 8 | yes | 2026-12-04 | github.com/kjd/idna |
+| idna | 3.21 | 8.7 | 10 | 4 | 10 | 8 | yes | 2026-12-07 | github.com/kjd/idna |
 | typing-extensions | 4.16.0 | 8.7 | 10 | 10 | 10 | -1 | yes | 2026-11-23 | github.com/python/typing_extensions |
 | urllib3 | 2.8.0 | 8.7 | 10 | 8 | 10 | 2 | yes | 2026-12-06 | github.com/urllib3/urllib3 |
 | charset-normalizer | 3.5.3 | 9.0 | 10 | 3 | 10 | 10 | yes | 2026-12-01 | github.com/jawah/charset_normalizer |

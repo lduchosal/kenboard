@@ -4,6 +4,10 @@ Tests (unit/integration/e2e), lint, typecheck, coverage, Sonarcloud.
 
 Section: `quality`
 
+## En cours (1)
+
+- [github / publish job — Sonarcloud gate + windows-unit rouges](github-publish-job-sonarcloud-gate-windows-unit-rouges-1299.md) — _review_
+
 ## Archivé (58)
 
 - [TEST / AUTH / Tests units & E2E Test](test-auth-tests-units-e2e-test-13.md)
