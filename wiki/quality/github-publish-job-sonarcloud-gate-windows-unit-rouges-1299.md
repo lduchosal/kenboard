@@ -1,10 +1,10 @@
 ---
 id: 1299
 title: "github / publish job — Sonarcloud gate + windows-unit rouges"
-status: review
+status: done
 who: "Claude"
 due_date: 
-updated_at: 2026-12-07T23:55:26
+updated_at: 2026-12-08T07:26:31
 classified_at: 2026-12-07T23:55:33
 classified_by: "key:038c1b37-7879-43bc-82aa-b83f61f6da8a:user:049c2571-0e1a-4e95-b0ad-3943f0f80a7e"
 section: quality
@@ -66,7 +66,7 @@ Analyse : `usage_install.hook_command()` passe le chemin absolu de `ken` dans `s
 ### Garde-fous
 - `pdm run check`: rc=0 (isort, black, docformatter, mypy, flake8, interrogate, refurb, ruff, vulture, deptry, JS gate, 1100 tests), quality gate tier 5 PASS.
 - `pdm run test-cov`: 1152 passed, 97.12% total; `prices_sync.py` 100%, `usage_install.py` 97%.
-- Not verified locally: the Sonarcloud analysis and the windows-unit job, which will run in CI on the next push.
+- CI on `43aec23` (run 47940716814): windows-unit 3.12/3.13/3.14/3.15 ✓, build 3.11→3.15 ✓, SonarCloud ✓. Released in 0.6.4 (`29f5507`). The scheduled *Publish Package* job (Monday 09:00 UTC) has not run again since the fix.
 ---
 
 [← retour à quality](index.md) · [voir log](../log/2026-12-07.md)
